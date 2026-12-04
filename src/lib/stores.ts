@@ -18,6 +18,8 @@ export const sections = writable<Section[]>([]);
 export const activeSectionId = writable<string | null>(null);
 export const toolsOpen = writable(false);
 export const cwd = writable<string>('');
+/** sessionId → id de la CLI de AI detectada en esa sesión (claude, codex, ...) */
+export const aiBySession = writable<Record<string, string>>({});
 
 export async function initShells(): Promise<Shell[]> {
   const list = await invoke<Shell[]>('list_shells');

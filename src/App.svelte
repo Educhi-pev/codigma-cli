@@ -17,6 +17,7 @@
     cycleSection,
     handlePtyExit,
     toggleTools,
+    aiBySession,
   } from './lib/stores.js';
 
   let bootError = $state('');
@@ -41,6 +42,14 @@
     })();
 
     listen('pty-exit', (ev) => handlePtyExit(ev.payload))
+      .then((f) => unlisteners.push(f))
+      .catch(() => {});
+
+    // Fase 2: estado de CLIs de AI por sesión (emite el watcher de Rust)
+    listen('ai-status', (ev) => {
+      const map = ev.payload?.sessions;
+      if (map && typeof map === 'object') aiBySession.set(map);
+    })
       .then((f) => unlisteners.push(f))
       .catch(() => {});
 

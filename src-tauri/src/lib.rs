@@ -1,9 +1,12 @@
+mod ai;
 mod pty;
 mod shells;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+
+use tauri::Manager;
 
 pub type SharedSessions = Arc<Mutex<HashMap<String, pty::Session>>>;
 
@@ -207,6 +210,11 @@ pub fn run() {
             list_dir,
             search_files
         ])
+        .setup(|app| {
+            let state = app.state::<AppState>();
+            ai::spawn_watcher(app.handle().clone(), state.sessions.clone());
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

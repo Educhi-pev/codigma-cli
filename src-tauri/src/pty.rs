@@ -10,6 +10,8 @@ pub struct Session {
     master: Box<dyn MasterPty + Send>,
     writer: Box<dyn Write + Send>,
     child: Mutex<Box<dyn portable_pty::Child + Send + Sync>>,
+    /// pid del shell raíz de la sesión (para el watcher de CLIs de AI)
+    pub pid: Option<u32>,
 }
 
 impl Session {
@@ -85,10 +87,12 @@ pub fn create_session(
         .map_err(|e| e.to_string())?;
 
     let id = uuid::Uuid::new_v4().to_string();
+    let pid = child.process_id();
     let session = Session {
         master: pair.master,
         writer: Box::new(writer),
         child: Mutex::new(child),
+        pid,
     };
     sessions
         .lock()

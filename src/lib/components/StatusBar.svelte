@@ -1,20 +1,30 @@
 <script>
-  import { sections, activeSectionId, cwd, toolsOpen, toggleTools } from '../stores.js';
+  import { sections, activeSectionId, cwd, toolsOpen, toggleTools, aiBySession } from '../stores.js';
+  import { AI_LOGOS } from '../ai-logos.js';
 
   const section = $derived($sections.find((s) => s.id === $activeSectionId));
   const cwdShort = $derived(
     $cwd || '—'
   );
+  const aiId = $derived(
+    section?.activeSessionId ? $aiBySession[section.activeSessionId] ?? null : null
+  );
+  const aiLogo = $derived(aiId ? AI_LOGOS[aiId] ?? null : null);
 </script>
 
 <div class="status">
   <span class="badge" data-shell={section?.shellId ?? ''}>{section?.shellShort ?? '—'}</span>
-  <span class="cwd" title={$cwd}>{$cwdShort}</span>
+  <span class="cwd" title={$cwd}>{cwdShort}</span>
   <span class="spacer"></span>
 
-  <span class="ai" title="Se activa al correr una CLI de AI (claude, codex, gemini...)">
-    <span class="ai-logo idle"></span>
-    <span class="ai-label">AI: —</span>
+  <span class="ai" title={aiLogo ? `CLI de AI activa: ${aiLogo.label}` : 'Se activa al correr una CLI de AI (claude, codex, gemini...)'}>
+    {#if aiLogo}
+      <span class="ai-logo-live">{@html aiLogo.svg}</span>
+      <span class="ai-label">{aiLogo.label}</span>
+    {:else}
+      <span class="ai-logo idle"></span>
+      <span class="ai-label">AI: —</span>
+    {/if}
   </span>
 
   <button class="tools-btn" class:on={$toolsOpen} onclick={toggleTools} title="Explorador + búsqueda (Ctrl+B)">
@@ -101,6 +111,19 @@
   .ai-logo.idle {
     background: #3a4160;
     opacity: 1;
+  }
+
+  .ai-logo-live {
+    width: 13px;
+    height: 13px;
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .ai-logo-live :global(svg) {
+    width: 100%;
+    height: 100%;
+    display: block;
   }
 
   .ai-label {

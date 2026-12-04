@@ -49,9 +49,18 @@ src-tauri/               Backend Rust
 ├── src/
 │   ├── lib.rs           Comandos Tauri (PTY, dir, búsqueda)
 │   ├── pty.rs           Sesiones PTY (portable-pty / ConPTY)
-│   └── shells.rs        Detección de shells instalados
+│   ├── shells.rs        Detección de shells instalados
+│   └── ai.rs            Watcher de CLIs de AI activas (evento `ai-status`)
 scripts/gen-icon.mjs     Generador del ícono de la app
+scripts/cargo-check-sac.ps1  Reintenta cargo borrando build scripts bloqueados por SAC
 ```
+
+> **Nota (Windows + Smart App Control):** con SAC activo, Windows bloquea
+> ejecutables sin firma de CA pública (os error 4551). Si `cargo check` falla
+> con *"Una directiva de Control de aplicaciones bloqueó este archivo"*, corre
+> `powershell -File scripts/cargo-check-sac.ps1` — borra los build scripts
+> afectados para que cargo los regenere. La app final se empaqueta y prueba en
+> CI (GitHub Actions), que no tiene SAC.
 
 ## Roadmap
 

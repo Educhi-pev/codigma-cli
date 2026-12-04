@@ -5,14 +5,22 @@
     setActiveSession,
     addSession,
     closeSession,
+    aiBySession,
   } from '../stores.js';
+  import { AI_LOGOS } from '../ai-logos.js';
 
   const section = $derived($sections.find((s) => s.id === $activeSectionId));
+
+  function logoFor(sessionId) {
+    const cli = $aiBySession[sessionId];
+    return cli ? AI_LOGOS[cli] ?? null : null;
+  }
 </script>
 
 {#if section}
   <div class="subtabs" role="tablist">
     {#each section.sessions as session (session.id)}
+      {@const logo = logoFor(session.id)}
       <div
         class="subtab"
         class:active={session.id === section.activeSessionId}
@@ -28,6 +36,9 @@
         }}
       >
         <span class="dot" class:exited={session.exited}></span>
+        {#if logo}
+          <span class="ai-ico" title={logo.label}>{@html logo.svg}</span>
+        {/if}
         <span class="label">sesión {session.title}</span>
         <button
           class="x"
@@ -110,6 +121,19 @@
   .dot.exited {
     background: var(--text-dim);
     opacity: 0.6;
+  }
+
+  .ai-ico {
+    width: 13px;
+    height: 13px;
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .ai-ico :global(svg) {
+    width: 100%;
+    height: 100%;
+    display: block;
   }
 
   .x {
