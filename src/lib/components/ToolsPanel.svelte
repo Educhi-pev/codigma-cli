@@ -1,0 +1,468 @@
+<script>
+  import { onMount } from 'svelte';
+  import { invoke } from '@tauri-apps/api/core';
+  import { toolsOpen, cwd, navigateTo, toggleTools } from '../stores.js';
+
+  let entries = $state([]);
+  let path = $state('');
+  let loading = $state(false);
+  let error = $state('');
+  let loadedOnce = $state(false);
+
+  // búsqueda por nombre de archivo
+  let query = $state('');
+  let results = $state([]);
+  let searching = $state(false);
+  let searchTimer = 0;
+
+  const crumbs = $derived.by(() => {
+    if (!path) return [];
+    const parts = path.split(/[\\/]+/).filter(Boolean);
+    const out = [];
+    let pos = 0;
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      const at = path.indexOf(part, pos);
+      if (at < 0) break;
+      pos = at + part.length;
+      out.push({ label: part, path: path.slice(0, pos), isLast: i === parts.length - 1 });
+    }
+    return out;
+  });
+
+  async function load(p) {
+    loading = true;
+    error = '';
+    try {
+      const list = await invoke('list_dir', { path: p || null });
+      entries = list;
+      path = p || (await invoke('get_home'));
+      loadedOnce = true;
+      results = [];
+      query = '';
+    } catch (e) {
+      error = String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  function openEntry(entry) {
+    if (entry.isDir) navigateTo(entry.path);
+  }
+
+  function openResult(entry) {
+    if (entry.isDir) {
+      navigateTo(entry.path);
+      return;
+    }
+    // archivo: abrir su carpeta contenedora en el explorador/terminal
+    const parent = entry.path.replace(/[\\/][^\\/]+$/, '');
+    if (parent) navigateTo(parent);
+  }
+
+  function goUp() {
+    if (!path) return;
+    const parent = path.replace(/[\\/][^\\/]+$/, '');
+    navigateTo(parent || path);
+  }
+
+  function runSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(async () => {
+      const q = query.trim();
+      if (q.length < 2) {
+        results = [];
+        return;
+      }
+      searching = true;
+      try {
+        results = await invoke('search_files', {
+          root: path || (await invoke('get_home')),
+          query: q,
+          limit: 80,
+        });
+      } catch (e) {
+        results = [];
+        console.error('search failed', e);
+      } finally {
+        searching = false;
+      }
+    }, 280);
+  }
+
+  onMount(() => {
+    load(cwdPath());
+  });
+
+  function cwdPath() {
+    // valor inicial del store en el momento del mount
+    let value = '';
+    const unsub = cwd.subscribe((v) => (value = v))();
+    return value;
+  }
+
+  // Sincronización terminal → panel: cuando cambia el cwd (por cd en la terminal)
+  $effect(() => {
+    const c = $cwd;
+    if (c && loadedOnce && c !== path) load(c);
+  });
+
+  function fmtSize(bytes) {
+    if (bytes == null) return '';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+</script>
+
+<aside class="panel" class:open={$toolsOpen}>
+  <div class="inner">
+    <header>
+      <div class="title-row">
+        <span class="title">▤ Explorador</span>
+        <button class="close" title="Cerrar (Ctrl+B)" onclick={toggleTools}>&times;</button>
+      </div>
+
+      <div class="search">
+        <span class="search-ico">⌕</span>
+        <input
+          type="text"
+          placeholder="Buscar archivos…"
+          bind:value={query}
+          oninput={runSearch}
+        />
+        {#if searching}
+          <span class="spinner"></span>
+        {/if}
+      </div>
+    </header>
+
+    {#if query.trim().length >= 2}
+      <!-- modo búsqueda -->
+      <div class="body">
+        <div class="crumb-row">
+          <span class="dim">Resultados en</span>
+          <span class="crumb-static" title={path}>{path}</span>
+        </div>
+        {#if results.length === 0 && !searching}
+          <div class="empty">Sin resultados para “{query}”</div>
+        {/if}
+        <ul class="list">
+          {#each results as r (r.path)}
+            <li>
+              <button class="row" onclick={() => openResult(r)} title={r.path}>
+                <span class="ico">{r.isDir ? '📁' : '📄'}</span>
+                <span class="name">{r.name}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {:else}
+      <!-- modo explorador -->
+      <div class="crumb-row">
+        <button class="up" title="Subir un nivel" onclick={goUp}>↑</button>
+        <nav class="crumbs">
+          {#each crumbs as c (c.path)}
+            {#if !c.isLast}
+              <button class="crumb" onclick={() => navigateTo(c.path)}>{c.label}</button>
+              <span class="sep">›</span>
+            {:else}
+              <span class="crumb current">{c.label}</span>
+            {/if}
+          {/each}
+        </nav>
+      </div>
+
+      <div class="body">
+        {#if loading}
+          <div class="empty">Cargando…</div>
+        {:else if error}
+          <div class="error">{error}</div>
+        {:else if entries.length === 0}
+          <div class="empty">Carpeta vacía</div>
+        {:else}
+          <ul class="list">
+            {#each entries as entry (entry.path)}
+              <li>
+                <button
+                  class="row"
+                  class:dir={entry.isDir}
+                  onclick={() => openEntry(entry)}
+                  title={entry.path}
+                >
+                  <span class="ico">{entry.isDir ? '📁' : '📄'}</span>
+                  <span class="name">{entry.name}</span>
+                  <span class="meta">{entry.isDir ? '' : fmtSize(entry.size)}</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    {/if}
+
+    <footer>
+      {#if $cwd}
+        <span title={$cwd}>cd → {$cwd}</span>
+      {:else}
+        <span class="dim">sin sesión activa</span>
+      {/if}
+    </footer>
+  </div>
+</aside>
+
+<style>
+  .panel {
+    width: 0;
+    overflow: hidden;
+    flex-shrink: 0;
+    transition: width 0.18s ease;
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border);
+  }
+
+  .panel.open {
+    width: 300px;
+  }
+
+  .inner {
+    width: 300px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+  }
+
+  .close {
+    width: 22px;
+    height: 22px;
+    border-radius: 4px;
+    font-size: 15px;
+    line-height: 1;
+    color: var(--text-dim);
+  }
+
+  .close:hover {
+    background: rgba(248, 81, 73, 0.25);
+    color: var(--danger);
+  }
+
+  .search {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .search-ico {
+    position: absolute;
+    left: 9px;
+    color: var(--text-dim);
+    font-size: 13px;
+    pointer-events: none;
+  }
+
+  .search input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12px;
+    padding: 6px 26px 6px 26px;
+    outline: none;
+  }
+
+  .search input:focus {
+    border-color: var(--accent);
+  }
+
+  .search input::placeholder {
+    color: var(--text-dim);
+  }
+
+  .spinner {
+    position: absolute;
+    right: 9px;
+    width: 11px;
+    height: 11px;
+    border: 2px solid var(--text-dim);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .crumb-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    min-height: 30px;
+  }
+
+  .up {
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    background: var(--bg-elevated);
+    color: var(--text-dim);
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  .up:hover {
+    color: var(--text);
+    background: var(--bg-hover);
+  }
+
+  .crumbs {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    overflow: hidden;
+    white-space: nowrap;
+    flex: 1;
+  }
+
+  .crumb {
+    color: var(--text-dim);
+    border-radius: 4px;
+    padding: 2px 4px;
+    font-size: 11px;
+    max-width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  button.crumb:hover {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .crumb.current {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .crumb-static {
+    color: var(--text-dim);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sep {
+    color: var(--text-dim);
+    opacity: 0.5;
+  }
+
+  .body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px;
+  }
+
+  .list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 4px 8px;
+    border-radius: 5px;
+    text-align: left;
+    font-size: 12px;
+    color: var(--text);
+  }
+
+  .row:hover {
+    background: var(--bg-hover);
+  }
+
+  .row.dir .name {
+    color: #9ecbff;
+  }
+
+  .ico {
+    flex-shrink: 0;
+    font-size: 12px;
+    width: 16px;
+    text-align: center;
+  }
+
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+  }
+
+  .meta {
+    color: var(--text-dim);
+    font-size: 10px;
+    flex-shrink: 0;
+  }
+
+  .empty,
+  .error {
+    padding: 14px 10px;
+    font-size: 11px;
+    color: var(--text-dim);
+    text-align: center;
+  }
+
+  .error {
+    color: var(--danger);
+  }
+
+  footer {
+    padding: 5px 10px;
+    border-top: 1px solid var(--border);
+    font-size: 10px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dim {
+    opacity: 0.6;
+  }
+</style>

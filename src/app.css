@@ -1,0 +1,62 @@
+:root {
+  --bg: #0f1117;
+  --bg-panel: #141722;
+  --bg-elevated: #1a1e2b;
+  --bg-hover: #1e2333;
+  --border: #242938;
+  --text: #d5dae6;
+  --text-dim: #7d8596;
+  --accent: #5b8cff;
+  --accent-soft: rgba(91, 140, 255, 0.16);
+  --danger: #f85149;
+  --ok: #3fb950;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  --tab-height: 40px;
+  --subtab-height: 34px;
+  --status-height: 26px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+button {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2b3145;
+  border-radius: 5px;
+  border: 2px solid var(--bg);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3a4160;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}

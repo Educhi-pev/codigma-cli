@@ -1,0 +1,5 @@
+# El artefacto de compilación vive FUERA de OneDrive.
+# Dentro de OneDrive, los archivos "placeholder" (Files On-Demand) provocan
+# errores de link (LNK1106 archivo no válido) y la sincronización enlente los builds.
+[build]
+target-dir = "C:/Users/paiva/.cargo-targets/terminal"

@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Capacidades de la ventana principal",
+  "windows": ["main"],
+  "permissions": ["core:default", "core:event:default"]
+}
