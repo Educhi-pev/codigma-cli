@@ -107,3 +107,8 @@ scripts/cargo-check-sac.ps1  Reintenta cargo borrando build scripts bloqueados p
 - [x] Splits horizontales con header por panel (arrastre de ancho y botón maximizar/restaurar)
 - [x] Launcher "What should we build?" + detección de proveedores locales instalados
 - [x] Integración OSC 7 + título automático desde prompt de agente + `esc to cancel` / `auto · modelo · medium`
+
+## Licencia
+
+Código bajo licencia [MIT](LICENSE). El nombre y el logo de Codigma no están
+incluidos en la licencia; los logos de otras CLIs pertenecen a sus dueños.

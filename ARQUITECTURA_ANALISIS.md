@@ -1,6 +1,6 @@
 # ARQUITECTURA_ANALISIS — Réplica de la terminal de agentes AI
 
-> **Fuente:** `C:\Users\paiva\Videos\Captures\(3659) GTA VI para PC + ... - YouTube - Brave 2026-12-04 19-07-54.mp4`
+> **Fuente:** `(3659) GTA VI para PC + ... - YouTube - Brave 2026-12-04 19-07-54.mp4`
 > 64.5 s · 1920×1080 · 60 fps · 21 frames analizados (detección de escena sin cortes → fallback `fps=1/3`)
 > **Objetivo:** replicar fielmente el diseño de la terminal de agentes mostrada en el video (Antigravity, macOS) y añadir reconocimiento de plataforma (macOS / Linux / Windows con cmd o shell).
 
@@ -98,7 +98,7 @@ sequenceDiagram
 | # | Componente en el video | Responsabilidad | Implementación en este repo |
 |---|---|---|---|
 | 1 | Sidebar "New session / Search agents" | Alta de sesiones, búsqueda, filtros All/Waiting/Working, tiempos, chip Working pulsante | `src/lib/components/Sidebar.svelte` |
-| 2 | Lista agrupada por proyecto (`bigibai-2025`) | Agrupa sesiones por carpeta/proyecto | `Sidebar.svelte` + campo `Section.project` en `stores.ts` |
+| 2 | Lista agrupada por proyecto (`mi-proyecto`) | Agrupa sesiones por carpeta/proyecto | `Sidebar.svelte` + campo `Section.project` en `stores.ts` |
 | 3 | Pie de sidebar (launchers + Archived) | Arranque rápido de CLIs (claude, codex, gemini…), archivar | `Sidebar.svelte` (`LAUNCHERS`) |
 | 4 | TopBar de tabs | Pestaña por proyecto con logo AI/ badge shell, `+`, iconos de acciones | `src/lib/components/TopBar.svelte` |
 | 5 | Header de panel (`~/Dev/x · main ±11 +799 −382`) | Rama git y stats de diff en vivo | `App.svelte` + comando Rust `git_info` |

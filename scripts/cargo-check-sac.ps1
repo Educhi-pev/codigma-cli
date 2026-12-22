@@ -4,8 +4,11 @@
 param([int]$MaxRounds = 6)
 
 $env:Path = "$env:USERPROFILE\.cargo\bin;" + $env:Path
-$buildDir = "C:\Users\paiva\.cargo-targets\terminal\debug\build"
-$fpDir = "C:\Users\paiva\.cargo-targets\terminal\debug\.fingerprint"
+$meta = cargo metadata --no-deps --format-version 1
+if ($LASTEXITCODE -ne 0) { Write-Host "Ejecutar desde src-tauri"; exit 1 }
+$targetDir = ($meta | ConvertFrom-Json).target_directory
+$buildDir = "$targetDir\debug\build"
+$fpDir = "$targetDir\debug\.fingerprint"
 $errPat = 'failed to run custom build command for `([^`]+)`'
 
 for ($round = 1; $round -le $MaxRounds; $round++) {

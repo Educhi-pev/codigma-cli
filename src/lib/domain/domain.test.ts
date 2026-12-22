@@ -22,38 +22,38 @@ import { formatPaths, pickPaste } from './paste.ts';
 
 describe('path domain helpers', () => {
   it('extracts basename for Windows and Unix paths', () => {
-    assert.equal(basename('C:\\Users\\paiva\\Dev\\bigibai-2025\\'), 'bigibai-2025');
-    assert.equal(basename('/Users/midu/Dev/bigibai-2025'), 'bigibai-2025');
+    assert.equal(basename('C:\\Users\\dev\\Dev\\mi-proyecto\\'), 'mi-proyecto');
+    assert.equal(basename('/Users/midu/Dev/mi-proyecto'), 'mi-proyecto');
     assert.equal(basename(''), '');
   });
 
   it('formats home directory prefix as tilde like the video header', () => {
     assert.equal(
-      displayPath('C:\\Users\\paiva\\Dev\\bigibai-2025', 'C:\\Users\\paiva'),
-      '~/Dev/bigibai-2025'
+      displayPath('C:\\Users\\dev\\Dev\\mi-proyecto', 'C:\\Users\\dev'),
+      '~/Dev/mi-proyecto'
     );
-    assert.equal(displayPath('/Users/alex/Dev/bigibai-2025', '/Users/alex'), '~/Dev/bigibai-2025');
-    assert.equal(displayPath('C:\\Users\\paiva', 'C:\\Users\\paiva'), '~');
+    assert.equal(displayPath('/Users/alex/Dev/mi-proyecto', '/Users/alex'), '~/Dev/mi-proyecto');
+    assert.equal(displayPath('C:\\Users\\dev', 'C:\\Users\\dev'), '~');
   });
 
   it('resolves cd commands across relative, parent, home, and absolute paths', () => {
-    const home = 'C:\\Users\\paiva';
-    assert.equal(resolveCdPath('C:\\Users\\paiva', 'cd Dev/bigibai-2025', home), 'C:\\Users\\paiva\\Dev\\bigibai-2025');
-    assert.equal(resolveCdPath('C:\\Users\\paiva\\Dev', 'cd ..', home), 'C:\\Users\\paiva');
-    assert.equal(resolveCdPath('D:\\work', 'cd ~/Dev', home), 'C:\\Users\\paiva\\Dev');
+    const home = 'C:\\Users\\dev';
+    assert.equal(resolveCdPath('C:\\Users\\dev', 'cd Dev/mi-proyecto', home), 'C:\\Users\\dev\\Dev\\mi-proyecto');
+    assert.equal(resolveCdPath('C:\\Users\\dev\\Dev', 'cd ..', home), 'C:\\Users\\dev');
+    assert.equal(resolveCdPath('D:\\work', 'cd ~/Dev', home), 'C:\\Users\\dev\\Dev');
     assert.equal(resolveCdPath('/Users/alex', 'cd /tmp/app', '/Users/alex'), '/tmp/app');
-    assert.equal(resolveCdPath('C:\\Users\\paiva', 'cd', home), null);
-    assert.equal(resolveCdPath('C:\\Users\\paiva', 'ls -la', home), null);
+    assert.equal(resolveCdPath('C:\\Users\\dev', 'cd', home), null);
+    assert.equal(resolveCdPath('C:\\Users\\dev', 'ls -la', home), null);
   });
 
   it('parses OSC 7 file URIs for Unix and Windows', () => {
     assert.equal(
-      parseOsc7Path('\x1b]7;file://MacBook.local/Users/alex/Dev/bigibai-2025\x07'),
-      '/Users/alex/Dev/bigibai-2025'
+      parseOsc7Path('\x1b]7;file://MacBook.local/Users/alex/Dev/mi-proyecto\x07'),
+      '/Users/alex/Dev/mi-proyecto'
     );
     assert.equal(
-      parseOsc7Path('prompt\x1b]7;file:///C:/Users/paiva/My%20Projects\x1b\\$ '),
-      'C:\\Users\\paiva\\My Projects'
+      parseOsc7Path('prompt\x1b]7;file:///C:/Users/dev/My%20Projects\x1b\\$ '),
+      'C:\\Users\\dev\\My Projects'
     );
     assert.equal(parseOsc7Path('plain terminal output'), null);
   });

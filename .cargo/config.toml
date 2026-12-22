@@ -1,5 +1,6 @@
-# El artefacto de compilación vive FUERA de OneDrive.
-# Dentro de OneDrive, los archivos "placeholder" (Files On-Demand) provocan
-# errores de link (LNK1106 archivo no válido) y la sincronización enlente los builds.
-[build]
-target-dir = "C:/Users/paiva/.cargo-targets/terminal"
+# Ajustes propios de cada PC: crear .cargo/local.toml (no se sube a git).
+# Útil si el repo está en OneDrive: compilar ahí da errores de link (LNK1106)
+# y la sincronización enlentece los builds. Ejemplo de local.toml:
+#   [build]
+#   target-dir = "C:/ruta/fuera/de/onedrive"
+include = [{ path = "local.toml", optional = true }]
