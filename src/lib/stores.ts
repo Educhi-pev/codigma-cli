@@ -21,6 +21,7 @@ import {
 } from './domain/agents.ts';
 import { extendSpan, isRealWork, type WorkSpan } from './domain/activity.ts';
 import type { TokenUsage } from './domain/usage.ts';
+import { formatPaths } from './domain/paste.ts';
 import { cleanName, nextColor, type WorkModule } from './domain/modules.ts';
 import { disposeTerm, focusTerm } from './termManager.js';
 import { AI_LOGOS } from './ai-logos.js';
@@ -155,6 +156,11 @@ export const sections = writable<Section[]>([]);
 export const activeSectionId = writable<string | null>(null);
 export const toolsOpen = writable(false);
 export const sidebarOpen = persisted('tm.sidebarOpen', true);
+/** anchos de los paneles, en px */
+export const sidebarWidth = persisted('tm.sidebarWidth', 280);
+export const toolsWidth = persisted('tm.toolsWidth', 300);
+export const editorWidth = persisted('tm.editorWidth', 560);
+export const editorMaximized = writable(false);
 export const showLauncher = writable(false);
 export const aiBySession = writable<Record<string, string>>({});
 export const aiProviders = writable<AiProviderInfo[]>([]);
@@ -507,6 +513,8 @@ export async function splitPane(zone: Zone = 'right', opts: SpawnOpts = {}): Pro
 export type LaunchRequest = {
   agentId: string;
   prompt: string;
+  /** rutas de imágenes o archivos adjuntos: se añaden al final del prompt */
+  attachments?: string[];
   model: string;
   mode: PermissionMode;
   cwd?: string;
@@ -519,7 +527,9 @@ export async function launchAgent(req: LaunchRequest): Promise<void> {
   if (!spec) return;
   const shell = resolveShell(req.shellId);
   if (!shell) return;
-  const command = buildCommand(spec.argv(req.prompt.trim(), req.model, req.mode), shellFamily(shell.id));
+  const files = formatPaths(req.attachments ?? [], shellFamily(shell.id), true);
+  const prompt = [req.prompt.trim(), files].filter(Boolean).join('\n');
+  const command = buildCommand(spec.argv(prompt, req.model, req.mode), shellFamily(shell.id));
   await createSection({
     shellId: shell.id,
     cwd: req.cwd,
@@ -810,10 +820,19 @@ export async function openTerminalIn(mod: WorkModule): Promise<void> {
   await newTerminal({ cwd: mod.cwd, moduleId: mod.id });
 }
 
-/** Panel de archivos → terminal: inyecta cd en la sesión activa. */
+/**
+ * Panel de archivos → terminal: inyecta cd en la sesión activa. Solo si el shell está libre:
+ * con un agente o un programa en marcha, el texto le llegaría a él.
+ */
 export async function navigateTo(path: string): Promise<void> {
+  if (get(showLauncher)) {
+    launcherDir.set(path);
+    return;
+  }
   const sec = get(activeSection);
-  if (!sec?.activeSessionId) return;
+  const session = get(activeSession);
+  if (!sec?.activeSessionId || !session || session.exited) return;
+  if (running.has(session.id) || cliOf(session, get(aiBySession), Date.now())) return;
   setSessionCwd(sec.activeSessionId, path);
   const cmd = shellFamily(sec.shellId) === 'cmd' ? `cd /d "${path}"\r` : `cd "${path}"\r`;
   await invoke('write_session', { id: sec.activeSessionId, data: cmd }).catch(() => {});

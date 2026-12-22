@@ -11,6 +11,7 @@
     launchCli,
     reopenArchived,
     toggleSidebar,
+    sidebarWidth,
     terminals,
     modules,
     editingModule,
@@ -27,6 +28,7 @@
   import BrandLogo from './BrandLogo.svelte';
   import WindowControls, { IS_MAC } from './WindowControls.svelte';
   import UsageCard from './UsageCard.svelte';
+  import Resizer from './Resizer.svelte';
 
   const LAUNCHERS = ['agy', 'claude', 'codex', 'opencode', 'gemini', 'copilot', 'kilo', 'aider'];
   const MOD = IS_MAC ? '⌘' : 'Ctrl';
@@ -189,7 +191,8 @@
   </div>
 {/snippet}
 
-<aside class="sidebar">
+<aside class="sidebar" style:width={`${$sidebarWidth}px`}>
+  <Resizer width={sidebarWidth} side="right" min={220} max={480} initial={280} label="Ancho de la barra lateral" />
   <div class="titlebar" data-tauri-drag-region>
     <WindowControls side="left" />
     <button class="icon-btn" title={`Hide sidebar (${MOD}+Shift+S)`} onclick={toggleSidebar}>
@@ -396,7 +399,7 @@
 
 <style>
   .sidebar {
-    width: var(--sidebar-w);
+    max-width: 45vw;
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
@@ -438,6 +441,7 @@
 
   .new {
     flex: 1;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -455,6 +459,10 @@
 
   .new .label {
     flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     text-align: left;
   }
 
@@ -550,6 +558,7 @@
 
   .list {
     flex: 1;
+    overflow-x: hidden;
     overflow-y: auto;
     padding: 10px 6px;
     min-height: 0;
@@ -573,7 +582,6 @@
 
   .e-sub {
     font-size: 12px;
-    white-space: nowrap;
     color: var(--text-2);
   }
 

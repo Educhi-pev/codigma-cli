@@ -87,8 +87,27 @@
               case 'notify':
                 (window.__notified ||= []).push(args);
                 return null;
-              case 'list_dir':
-                return [];
+              case 'list_dir': {
+                const dir = args.path || home;
+                const file = (name, isDir = false) => ({ name, path: `${dir}\\${name}`, isDir, size: isDir ? 0 : 1200 });
+                return [file('src', true), file('.env'), file('App.svelte'), file('main.ts'), file('foto.png'), file('datos.bin')];
+              }
+              case 'read_file': {
+                if (args.path.endsWith('.bin')) throw 'No es texto UTF-8: editarlo aquí podría dañarlo';
+                const disk = (window.__disk ||= {});
+                disk[args.path] ||= { v: 1, content: args.path.endsWith('.env') ? '# Base de datos\r\nDB_HOST=localhost\r\nDB_PORT=5432\r\n' : "import { mount } from 'svelte';\n\nexport const n = 1;\n".repeat(30) };
+                return { content: disk[args.path].content, bom: false, version: String(disk[args.path].v) };
+              }
+              case 'read_image':
+                return Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0)).buffer;
+              case 'file_version':
+                return window.__disk?.[args.path] ? String(window.__disk[args.path].v) : null;
+              case 'write_file': {
+                const f = window.__disk[args.path];
+                if (args.expected != null && args.expected !== String(f?.v)) throw 'conflict';
+                window.__disk[args.path] = { v: (f?.v ?? 0) + 1, content: args.content };
+                return String(window.__disk[args.path].v);
+              }
               default:
                 return null;
             }

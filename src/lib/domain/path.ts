@@ -1,3 +1,23 @@
+/** Carpeta contenedora; la raíz (`C:\`, `/`) se devuelve a sí misma. */
+export function parentDir(path: string): string {
+  const cut = path.replace(/[\\/]+$/, '').replace(/[^\\/]+$/, '');
+  if (!cut) return path;
+  return /^([A-Za-z]:)?[\\/]$/.test(cut) ? cut : cut.replace(/[\\/]+$/, '');
+}
+
+/** Carpetas desde la raíz (`C:\`, `/`, `\\\\equipo\\recurso`) hasta la propia ruta, incluida. */
+export function pathTrail(path: string): { label: string; path: string }[] {
+  const root = path.match(/^(\\\\[^\\/]+[\\/][^\\/]+|[A-Za-z]:[\\/]?|\/)/)?.[0] ?? '';
+  const sep = path.includes('\\') || /^[A-Za-z]:/.test(path) ? '\\' : '/';
+  let at = /^[A-Za-z]:$/.test(root) ? root + sep : root;
+  const trail = at ? [{ label: /^[A-Za-z]:/.test(at) ? at.slice(0, 2) : at, path: at }] : [];
+  for (const label of path.slice(root.length).split(/[\\/]+/).filter(Boolean)) {
+    at += at && !/[\\/]$/.test(at) ? sep + label : label;
+    trail.push({ label, path: at });
+  }
+  return trail;
+}
+
 /** Extract the final segment of a Windows or POSIX path. */
 export function basename(path: string): string {
   const clean = path.replace(/[\\/]+$/, '');

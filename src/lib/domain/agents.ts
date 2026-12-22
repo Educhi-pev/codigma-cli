@@ -69,10 +69,24 @@ export function shellFamily(shellId: string): ShellFamily {
   return 'posix';
 }
 
-/** Cita un argumento para el shell dado. Las comillas dobles se normalizan a simples en Windows. */
+/**
+ * Cita un argumento para el shell dado. Las comillas dobles se normalizan a simples en Windows.
+ * El comando se teclea en el shell, así que un salto de línea literal lo ejecutaría a medias:
+ * se reconstruye con una expresión de una sola línea (cmd no tiene cómo: pasa a espacio).
+ */
 export function quoteArg(family: ShellFamily, value: string): string {
-  const s = value.replace(/[\r\n]+/g, ' ');
-  if (/^[\w./:=@%+-]+$/.test(s)) return s;
+  const lines = value.split(/\r\n|\r|\n/);
+  if (lines.length > 1 && family !== 'cmd') {
+    const quoted = lines.map((l) => (l ? quoteLine(family, l, true) : "''"));
+    if (family === 'powershell') return `(${quoted.join(',')} -join [char]10)`;
+    if (family === 'fish') return quoted.join('\\n');
+    return `"$(printf '%s\\n' ${quoted.join(' ')})"`;
+  }
+  return quoteLine(family, lines.filter(Boolean).join(' '));
+}
+
+function quoteLine(family: ShellFamily, s: string, always = false): string {
+  if (!always && /^[\w./:=@%+-]+$/.test(s)) return s;
   switch (family) {
     case 'powershell':
       return `'${s.replace(/"/g, "'").replace(/'/g, "''")}'`;

@@ -28,7 +28,13 @@ async function saveImage(file: File): Promise<string> {
   return invoke<string>('save_pasted_image', bytes, { headers: { 'x-image-type': file.type } });
 }
 
-async function handlePaste(term: Terminal, sessionId: string, data: DataTransfer): Promise<void> {
+export type Pasted =
+  | { kind: 'paths'; paths: string[]; images: File[] }
+  | { kind: 'text'; text: string }
+  | { kind: 'none' };
+
+/** Contenido pegado: texto, o rutas en disco (las capturas se guardan primero). */
+export async function readPaste(data: DataTransfer): Promise<Pasted> {
   // DataTransfer se vacía al terminar el evento: leer todo antes del primer await
   const text = data.getData('text/plain');
   const hasFiles = data.types.includes('Files');
@@ -37,12 +43,20 @@ async function handlePaste(term: Terminal, sessionId: string, data: DataTransfer
   const paths = hasFiles ? await invoke<string[]>('clipboard_files').catch(() => []) : [];
   switch (pickPaste(paths ?? [], text, images.length)) {
     case 'files':
-      return insertPaths(term, sessionId, paths);
+      return { kind: 'paths', paths, images };
     case 'text':
-      return insertText(term, text);
+      return { kind: 'text', text };
     case 'image':
-      return insertPaths(term, sessionId, await Promise.all(images.map(saveImage)));
+      return { kind: 'paths', paths: await Promise.all(images.map(saveImage)), images };
+    default:
+      return { kind: 'none' };
   }
+}
+
+async function handlePaste(term: Terminal, sessionId: string, data: DataTransfer): Promise<void> {
+  const pasted = await readPaste(data);
+  if (pasted.kind === 'paths') insertPaths(term, sessionId, pasted.paths);
+  else if (pasted.kind === 'text') insertText(term, pasted.text);
 }
 
 export function enablePaste(term: Terminal, sessionId: string, host: HTMLElement): void {

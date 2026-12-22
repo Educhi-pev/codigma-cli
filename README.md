@@ -20,7 +20,49 @@ Terminal moderna multiplataforma (Windows + macOS), estilo Warp pero ligera (~5�
 - **Módulos de trabajo**: agrupan en el sidebar los agentes y terminales de un mismo proyecto o tarea, con nombre y color. Se crean con el ícono de capas; clic derecho en una pestaña o agente para moverlo. Lo que abras desde un módulo se queda en él
 - **Avisos del sistema** cuando un agente termina y no lo estás mirando; en Windows, clic en el aviso para ir a la sesión. Se apagan con la campana
 
+- **Editor integrado**: clic en un archivo del explorador para verlo y editarlo junto a la terminal, con pestañas, resaltado de sintaxis y búsqueda. Abre también `.env` e imágenes; los `.md` y `.svg` tienen selector **Vista / Código**. Si otro programa cambia el archivo, se recarga o pregunta qué versión conservar
+- **Paneles ajustables**: sidebar, editor y explorador se ensanchan o reducen arrastrando su borde
+
+## Instalación
+
+Descarga el instalador de la [última versión](https://github.com/Educhi-pev/codigma-cli/releases/latest). Mientras el repositorio sea privado, hay que iniciar sesión en GitHub con una cuenta que tenga acceso.
+
+Las CLIs de agentes (`claude`, `codex`, `gemini`…) se instalan aparte; Codigma detecta las que ya tengas.
+
+### Windows (64 bits)
+
+1. Descarga `Codigma-CLI_<versión>_Windows_x64.msi` y ábrelo.
+2. El instalador no está firmado: si aparece SmartScreen, pulsa **Más información → Ejecutar de todas formas**.
+3. Abre **Codigma CLI** desde el menú Inicio.
+
+Con **Smart App Control** activo, Windows puede bloquear la app sin ofrecer una excepción.
+
+### macOS (Apple Silicon, M1 o posterior)
+
+1. Descarga `Codigma-CLI_<versión>_macOS_AppleSilicon.dmg`, ábrelo y arrastra **Codigma CLI** a **Aplicaciones**.
+2. La app no está firmada por Apple. Si macOS dice que está dañada o que no puede verificarla, quita la marca de descarga desde Terminal:
+
+   ```bash
+   xattr -dr com.apple.quarantine "/Applications/Codigma CLI.app"
+   ```
+
+3. Ábrela desde Aplicaciones.
+
+Con [GitHub CLI](https://cli.github.com) también se puede descargar desde la terminal:
+
+```bash
+gh release download --repo Educhi-pev/codigma-cli --pattern '*.dmg' --dir ~/Downloads
+```
+
+En un Mac con Intel hay que compilarla (ver abajo).
+
+### Actualizar
+
+Cierra Codigma e instala la versión nueva encima de la anterior.
+
 ## Requisitos de desarrollo
+
+- [Node.js](https://nodejs.org) 24
 
 - Windows: [Rust (MSVC)](https://rustup.rs) + Visual Studio Build Tools (workload C++) + WebView2 (incluido en Win 10/11)
 - macOS: Xcode Command Line Tools + [Rust](https://rustup.rs)
@@ -46,6 +88,8 @@ npm run icons      # regenerar íconos desde scripts/icon.png
 | `Ctrl/⌘+Shift+E` | Split abajo |
 | `Ctrl/⌘+Shift+S` | Mostrar/ocultar sidebar |
 | `Ctrl/⌘+B` | Panel de archivos |
+| `Ctrl/⌘+S` (en el editor) | Guardar el archivo |
+| `Ctrl/⌘+F` (en el editor) | Buscar en el archivo |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Siguiente / anterior space |
 | `/` (fuera de la terminal) | Buscar agentes |
 | `Tab` (en el launcher) | Cambiar de agente |
@@ -63,6 +107,7 @@ src/                     Frontend Svelte
 ├── lib/
 │   ├── stores.ts        Estado: spaces, sesiones, agentes, uso local
 │   ├── termManager.ts   Ciclo de vida de instancias xterm.js
+│   ├── editor.ts        Archivos abiertos, guardado y cambios en disco
 │   ├── ai-logos.ts      Logos SVG de las CLIs de AI detectables
 │   ├── icons.ts         Íconos de línea
 │   ├── domain/          layout (árbol de splits), agents (comandos), path
@@ -71,6 +116,8 @@ src-tauri/               Backend Rust
 ├── src/
 │   ├── lib.rs           Comandos Tauri (PTY, dir, búsqueda)
 │   ├── pty.rs           Sesiones PTY (portable-pty / ConPTY)
+│   ├── files.rs         Leer y guardar archivos del editor
+│   ├── open.rs          Abrir archivos con su programa predeterminado
 │   ├── shells.rs        Detección de shells instalados
 │   ├── integration.rs   Prompt por bloques (OSC 7 / 633) por shell
 │   └── ai.rs            Watcher de CLIs de AI activas (evento `ai-status`)

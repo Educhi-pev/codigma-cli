@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { basename, displayPath, parseOsc7Path, resolveCdPath } from './path.ts';
+import { basename, displayPath, parentDir, parseOsc7Path, pathTrail, resolveCdPath } from './path.ts';
+import { docKind, resolveDocPath, slugify } from './docs.ts';
+import { detectEol, detectIndent, imageType, languageName } from './files.ts';
 import { formatReset, formatTokens, percentLeft } from './usage.ts';
 import { cleanAgentTitle, derivePromptTitle, formatElapsed } from './agentTitle.ts';
 import {
@@ -144,6 +146,16 @@ describe('agent launch commands', () => {
     assert.equal(quoteArg('cmd', 'say "hi"'), `"say 'hi'"`);
     assert.equal(quoteArg('fish', "it's"), String.raw`'it\'s'`);
     assert.equal(quoteArg('posix', 'opus'), 'opus');
+    // saltos de línea: siempre un comando de una sola línea
+    assert.equal(quoteArg('powershell', "a\n\nit's"), "('a','','it''s' -join [char]10)");
+    assert.equal(quoteArg('posix', 'a b\r\nc'), String.raw`"$(printf '%s\n' 'a b' 'c')"`);
+    assert.equal(quoteArg('fish', 'a\nb'), String.raw`'a'\n'b'`);
+    assert.equal(quoteArg('cmd', 'a\n\nb'), '"a b"');
+    assert.equal(parentDir('C:\\Users\\x'), 'C:\\Users');
+    assert.equal(parentDir('C:\\Users'), 'C:\\');
+    assert.equal(parentDir('C:\\'), 'C:\\');
+    assert.equal(parentDir('/home'), '/');
+    assert.equal(parentDir('/'), '/');
   });
 
   it('builds claude/codex/gemini argv with model and permissions', () => {
@@ -244,5 +256,47 @@ describe('token usage', () => {
     assert.equal(percentLeft(l, 1_000_000), 100);
     assert.equal(formatReset(1000, 1_000_000), 'reset');
     assert.equal(formatReset(9000, 0), 'resets in 2h 30m');
+  });
+});
+
+describe('files panel and editor', () => {
+  it('builds the folder trail from the root', () => {
+    assert.deepEqual(pathTrail('C:\\Users\\x'), [
+      { label: 'C:', path: 'C:\\' },
+      { label: 'Users', path: 'C:\\Users' },
+      { label: 'x', path: 'C:\\Users\\x' },
+    ]);
+    assert.deepEqual(pathTrail('/home/x').map((c) => c.path), ['/', '/home', '/home/x']);
+    assert.deepEqual(pathTrail('\\\\pc\\docs\\a').map((c) => c.path), ['\\\\pc\\docs', '\\\\pc\\docs\\a']);
+    assert.equal(pathTrail('C:\\').length, 1);
+  });
+
+  it('keeps line endings and indentation', () => {
+    assert.equal(detectEol('a\r\nb\r\nc\n'), '\r\n');
+    assert.equal(detectEol('a\nb'), '\n');
+    assert.equal(detectEol(''), '\n');
+    assert.equal(detectIndent('a\n\tb'), '\t');
+    assert.equal(detectIndent('a:\n    b'), '    ');
+    assert.equal(detectIndent('a {\n  b'), '  ');
+  });
+
+  it('recognizes .env files and images', () => {
+    for (const n of ['.env', '.env.local', 'prod.env']) assert.equal(languageName(n), 'x.properties');
+    assert.equal(languageName('main.ts'), 'main.ts');
+    assert.equal(imageType('C:\\a\\Foto.PNG'), 'image/png');
+    assert.equal(imageType('.env'), null);
+  });
+
+  it('resolves links and images of a document', () => {
+    assert.equal(docKind('C:\\a\\README.MD'), 'markdown');
+    assert.equal(docKind('logo.svg'), 'svg');
+    assert.equal(docKind('main.ts'), null);
+    const doc = 'C:\\p\\docs\\a.md';
+    assert.equal(resolveDocPath(doc, '../img/mi%20foto.png?raw=1#x'), 'C:\\p\\img\\mi foto.png');
+    assert.equal(resolveDocPath('/p/a.md', './b.png'), '/p/b.png');
+    // nunca sale a otro equipo de la red
+    assert.equal(resolveDocPath(doc, '//host/x.png'), 'C:\\p\\docs\\host\\x.png');
+    for (const u of ['https://a.b/c.png', '#titulo', 'data:image/png;base64,x', '']) assert.equal(resolveDocPath(doc, u), null);
+    assert.equal(slugify('Cómo usar: v2'), 'cómo-usar-v2');
   });
 });

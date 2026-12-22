@@ -29,7 +29,6 @@
   --text-dim: var(--text-2);
   --accent-soft: rgba(110, 168, 255, 0.12);
 
-  --sidebar-w: 280px;
   --tabbar-h: 40px;
   --radius: 8px;
 }

@@ -1,7 +1,11 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
-  import { toolsOpen, cwd, navigateTo, toggleTools } from '../stores.js';
+  import { toolsOpen, cwd, navigateTo, toggleTools, toolsWidth, cwdHome } from '../stores.js';
+  import { openInEditor } from '../editor.ts';
+  import { ICONS } from '../icons.ts';
+  import { displayPath, parentDir, pathTrail } from '../domain/path.ts';
+  import Resizer from './Resizer.svelte';
 
   let entries = $state([]);
   let path = $state('');
@@ -15,24 +19,17 @@
   let searching = $state(false);
   let searchTimer = 0;
 
-  const crumbs = $derived.by(() => {
-    if (!path) return [];
-    const parts = path.split(/[\\/]+/).filter(Boolean);
-    const out = [];
-    let pos = 0;
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i];
-      const at = path.indexOf(part, pos);
-      if (at < 0) break;
-      pos = at + part.length;
-      out.push({ label: part, path: path.slice(0, pos), isLast: i === parts.length - 1 });
-    }
-    return out;
-  });
+  // la ruta completa no cabe: las carpetas de arriba van en el menú "…"
+  const trail = $derived(pathTrail(path));
+  const tail = $derived($toolsWidth >= 400 ? 3 : 2);
+  const hidden = $derived(trail.slice(0, -tail));
+  const crumbs = $derived(trail.slice(-tail));
+  let menuOpen = $state(false);
 
   async function load(p) {
     loading = true;
     error = '';
+    menuOpen = false;
     try {
       const list = await invoke('list_dir', { path: p || null });
       entries = list;
@@ -47,24 +44,23 @@
     }
   }
 
-  function openEntry(entry) {
-    if (entry.isDir) navigateTo(entry.path);
+  /** El panel navega siempre; la terminal lo sigue solo si su shell está libre. */
+  async function browse(dir) {
+    await load(dir);
+    if (!error) navigateTo(dir);
   }
 
-  function openResult(entry) {
+  /** Carpeta: entrar. Archivo: abrirlo en el editor. */
+  function openEntry(entry) {
     if (entry.isDir) {
-      navigateTo(entry.path);
+      browse(entry.path);
       return;
     }
-    // archivo: abrir su carpeta contenedora en el explorador/terminal
-    const parent = entry.path.replace(/[\\/][^\\/]+$/, '');
-    if (parent) navigateTo(parent);
+    void openInEditor(entry.path);
   }
 
   function goUp() {
-    if (!path) return;
-    const parent = path.replace(/[\\/][^\\/]+$/, '');
-    navigateTo(parent || path);
+    if (path) browse(parentDir(path));
   }
 
   function runSearch() {
@@ -103,9 +99,13 @@
   }
 
   // Sincronización terminal → panel: cuando cambia el cwd (por cd en la terminal)
+  // Solo al cambiar el cwd: si no, navegar por el panel lo devolvería a la carpeta de la terminal.
+  let lastCwd = '';
   $effect(() => {
     const c = $cwd;
-    if (c && loadedOnce && c !== path) load(c);
+    if (!c || !loadedOnce || c === lastCwd) return;
+    lastCwd = c;
+    if (c !== untrack(() => path)) load(c);
   });
 
   function fmtSize(bytes) {
@@ -116,12 +116,21 @@
   }
 </script>
 
-<aside class="panel" class:open={$toolsOpen}>
+<svelte:window
+  onpointerdown={(e) => menuOpen && !e.target.closest?.('.more') && (menuOpen = false)}
+  onkeydown={(e) => e.key === 'Escape' && (menuOpen = false)}
+/>
+
+<aside class="panel" class:open={$toolsOpen} style:width={`${$toolsWidth}px`}>
+  <Resizer width={toolsWidth} side="left" min={220} max={700} initial={300} label="Ancho del explorador" />
   <div class="inner">
     <header>
       <div class="title-row">
-        <span class="title">▤ Explorador</span>
-        <button class="close" title="Cerrar (Ctrl+B)" onclick={toggleTools}>&times;</button>
+        <span class="ico">{@html ICONS.folder}</span>
+        <span class="title">Explorador</span>
+        <button class="close" aria-label="Cerrar explorador" title="Cerrar (Ctrl+B)" onclick={toggleTools}>
+          <span class="ico">{@html ICONS.x}</span>
+        </button>
       </div>
 
       <div class="search">
@@ -151,8 +160,8 @@
         <ul class="list">
           {#each results as r (r.path)}
             <li>
-              <button class="row" onclick={() => openResult(r)} title={r.path}>
-                <span class="ico">{r.isDir ? '📁' : '📄'}</span>
+              <button class="row" onclick={() => openEntry(r)} title={r.path}>
+                <span class="ico">{@html r.isDir ? ICONS.folder : ICONS.file}</span>
                 <span class="name">{r.name}</span>
               </button>
             </li>
@@ -163,10 +172,26 @@
       <!-- modo explorador -->
       <div class="crumb-row">
         <button class="up" title="Subir un nivel" onclick={goUp}>↑</button>
-        <nav class="crumbs">
-          {#each crumbs as c (c.path)}
-            {#if !c.isLast}
-              <button class="crumb" onclick={() => navigateTo(c.path)}>{c.label}</button>
+        <nav class="crumbs" aria-label="Ruta" title={path}>
+          {#if hidden.length}
+            <div class="more">
+              <button class="crumb" title="Carpetas superiores" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>…</button>
+              {#if menuOpen}
+                <div class="menu">
+                  {#each hidden as c, i (c.path)}
+                    <button style:padding-left={`${8 + i * 10}px`} title={c.path} onclick={() => browse(c.path)}>
+                      <span class="ico">{@html ICONS.folder}</span>
+                      <span class="name">{c.label}</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+            <span class="sep">›</span>
+          {/if}
+          {#each crumbs as c, i (c.path)}
+            {#if i < crumbs.length - 1}
+              <button class="crumb" title={c.path} onclick={() => browse(c.path)}>{c.label}</button>
               <span class="sep">›</span>
             {:else}
               <span class="crumb current">{c.label}</span>
@@ -192,7 +217,7 @@
                   onclick={() => openEntry(entry)}
                   title={entry.path}
                 >
-                  <span class="ico">{entry.isDir ? '📁' : '📄'}</span>
+                  <span class="ico">{@html entry.isDir ? ICONS.folder : ICONS.file}</span>
                   <span class="name">{entry.name}</span>
                   <span class="meta">{entry.isDir ? '' : fmtSize(entry.size)}</span>
                 </button>
@@ -205,7 +230,7 @@
 
     <footer>
       {#if $cwd}
-        <span title={$cwd}>cd → {$cwd}</span>
+        <span title={$cwd}>Terminal en {displayPath($cwd, $cwdHome)}</span>
       {:else}
         <span class="dim">sin sesión activa</span>
       {/if}
@@ -215,66 +240,71 @@
 
 <style>
   .panel {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: 300px;
-    transform: translateX(100%);
-    transition: transform 0.18s ease;
-    background: var(--bg-panel);
-    border-left: 1px solid var(--border);
-    box-shadow: -14px 0 34px rgba(0, 0, 0, 0.4);
-    z-index: 20;
-    visibility: hidden;
+    position: relative;
+    display: none;
+    flex-shrink: 0;
+    max-width: 50%;
+    /* mismo marco que los paneles de terminal (PaneView) */
+    margin: 3px 9px 9px 0;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .panel:focus-within {
+    border-color: var(--line-2);
   }
 
   .panel.open {
-    transform: translateX(0);
-    visibility: visible;
+    display: block;
   }
 
   .inner {
-    width: 300px;
     height: 100%;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
+    border-radius: inherit;
   }
 
   header {
-    padding: 8px 10px;
+    padding: 0 6px 8px 11px;
     border-bottom: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 4px;
   }
 
   .title-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 8px;
+    height: 34px;
   }
 
   .title {
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    color: var(--text-dim);
+    flex: 1;
+    font-size: 13px;
   }
 
   .close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     width: 22px;
     height: 22px;
-    border-radius: 4px;
-    font-size: 15px;
-    line-height: 1;
-    color: var(--text-dim);
+    border-radius: 5px;
   }
 
-  .close:hover {
-    background: rgba(248, 81, 73, 0.25);
-    color: var(--danger);
+  .close .ico {
+    width: 13px;
+    height: 13px;
+  }
+
+  .close:hover,
+  .close:hover .ico {
+    background: var(--bg-3);
+    color: var(--text);
   }
 
   .search {
@@ -357,7 +387,7 @@
     display: flex;
     align-items: center;
     gap: 3px;
-    overflow: hidden;
+    min-width: 0;
     white-space: nowrap;
     flex: 1;
   }
@@ -365,11 +395,46 @@
   .crumb {
     color: var(--text-dim);
     border-radius: 4px;
-    padding: 2px 4px;
-    font-size: 11px;
-    max-width: 90px;
+    padding: 2px 5px;
+    font-size: 12.5px;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .more {
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: -26px;
+    z-index: 5;
+    width: 210px;
+    max-height: 50vh;
+    overflow-y: auto;
+    padding: 4px;
+    background: #0c0c0c;
+    border: 1px solid var(--line-3);
+    border-radius: 8px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  }
+
+  .menu button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 5px 8px;
+    border-radius: 5px;
+    text-align: left;
+    font-size: 12.5px;
+  }
+
+  .menu button:hover {
+    background: var(--bg-active);
   }
 
   button.crumb:hover {
@@ -380,6 +445,8 @@
   .crumb.current {
     color: var(--text);
     font-weight: 600;
+    flex-shrink: 0;
+    max-width: 60%;
   }
 
   .crumb-static {
@@ -429,9 +496,13 @@
 
   .ico {
     flex-shrink: 0;
-    font-size: 12px;
-    width: 16px;
-    text-align: center;
+    width: 15px;
+    height: 15px;
+    color: var(--text-dim);
+  }
+
+  .row.dir .ico {
+    color: #9ecbff;
   }
 
   .name {

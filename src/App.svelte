@@ -2,14 +2,17 @@
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
   import { listen } from '@tauri-apps/api/event';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
   import TopBar from './lib/components/TopBar.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
   import Workspace from './lib/components/Workspace.svelte';
   import HomeLauncher from './lib/components/HomeLauncher.svelte';
   import ToolsPanel from './lib/components/ToolsPanel.svelte';
+  import EditorPanel from './lib/components/EditorPanel.svelte';
   import ModuleMenu from './lib/components/ModuleMenu.svelte';
   import ShellPicker from './lib/components/ShellPicker.svelte';
   import { shellPicker, lastShell } from './lib/shellPicker.ts';
+  import { openFiles, closeFiles } from './lib/editor.ts';
   import {
     sections,
     activeSectionId,
@@ -73,9 +76,25 @@
       .then((f) => unlisteners.push(f))
       .catch(() => {});
 
+    // cerrar la ventana con archivos sin guardar: preguntar primero
+    try {
+      const win = getCurrentWindow();
+      win
+        .onCloseRequested((e) => {
+          const open = get(openFiles);
+          if (!open.some((f) => f.dirty)) return;
+          e.preventDefault();
+          closeFiles(open.map((f) => f.path), () => void win.destroy());
+        })
+        .then((f) => (disposed ? f() : unlisteners.push(f)))
+        .catch(() => {});
+    } catch {
+      /* vista previa en el navegador: no hay ventana */
+    }
+
     const inField = () => {
       const a = document.activeElement;
-      return a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement;
+      return a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || Boolean(a?.isContentEditable);
     };
 
     const onKey = (e) => {
@@ -137,17 +156,22 @@
   <div class="main">
     <TopBar />
     <div class="content">
-      <div class="stage">
-        {#each $sections as section (section.id)}
-          <Workspace {section} visible={section.id === $activeSectionId && !$showLauncher} />
-        {/each}
+      <div class="work">
+        <div class="stage">
+          {#each $sections as section (section.id)}
+            <Workspace {section} visible={section.id === $activeSectionId && !$showLauncher} />
+          {/each}
 
-        {#if $showLauncher || ($sections.length === 0 && !bootError)}
-          <HomeLauncher />
-        {/if}
+          {#if $showLauncher || ($sections.length === 0 && !bootError)}
+            <HomeLauncher />
+          {/if}
 
-        {#if bootError}
-          <div class="boot-error">{bootError}</div>
+          {#if bootError}
+            <div class="boot-error">{bootError}</div>
+          {/if}
+        </div>
+        {#if $openFiles.length}
+          <EditorPanel />
         {/if}
       </div>
       <ToolsPanel />
@@ -178,6 +202,14 @@
     flex: 1;
     min-height: 0;
     display: flex;
+  }
+
+  .work {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    container: work / inline-size;
   }
 
   .stage {

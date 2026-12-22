@@ -1,6 +1,8 @@
 mod ai;
+mod files;
 mod integration;
 mod notify;
+mod open;
 mod paste;
 mod pty;
 mod shells;
@@ -335,6 +337,11 @@ pub fn run() {
             close_session,
             list_dir,
             search_files,
+            open::open_file,
+            files::read_file,
+            files::read_image,
+            files::file_version,
+            files::write_file,
             notify::notify,
             usage::token_usage,
             paste::save_pasted_image,

@@ -1,4 +1,5 @@
 <script>
+  import { onDestroy } from 'svelte';
   import {
     cwd,
     cwdHome,
@@ -18,6 +19,7 @@
   import logo from '../../assets/logo.png';
   import { AGENT_SPECS, PERMISSION_LABELS } from '../domain/agents.ts';
   import { basename, displayPath } from '../domain/path.ts';
+  import { readPaste } from '../paste.ts';
 
   const saved = JSON.parse(localStorage.getItem('tm.launcher') ?? '{}');
 
@@ -29,7 +31,14 @@
   let customModel = $state('');
   let dirInput = $state('');
   let git = $state(null);
-  let input;
+  let input = $state();
+  let rowWidth = $state(0);
+  /** adjuntos pegados: { path, name, preview } */
+  let files = $state([]);
+  let saving = $state(0);
+  let pasteError = $state('');
+  const long = $derived(prompt.length > 60 || prompt.includes('\n'));
+  const ready = $derived(!saving && Boolean(prompt.trim() || files.length));
 
   const installed = $derived(new Set($aiProviders.filter((p) => p.installed).map((p) => p.id)));
   const specs = $derived.by(() => {
@@ -63,16 +72,69 @@
     agentId = specs[(i + step + specs.length) % specs.length].id;
   }
 
+  // la caja crece con el texto, y al estrecharse el panel el texto ocupa más líneas
+  $effect(() => {
+    void prompt;
+    void rowWidth;
+    void long;
+    if (!input) return;
+    input.style.height = 'auto';
+    input.style.height = `${input.scrollHeight}px`;
+  });
+
   function submit() {
-    launchAgent({ agentId: spec.id, prompt, model, mode, cwd: dir });
+    if (saving) return; // la captura aún se está guardando
+    launchAgent({ agentId: spec.id, prompt, attachments: files.map((f) => f.path), model, mode, cwd: dir });
     prompt = '';
+    clearFiles();
+  }
+
+  function clearFiles() {
+    files.forEach((f) => f.preview && URL.revokeObjectURL(f.preview));
+    files = [];
+  }
+  onDestroy(clearFiles);
+
+  function removeFile(file) {
+    if (file.preview) URL.revokeObjectURL(file.preview);
+    files = files.filter((f) => f.path !== file.path);
+    input?.focus();
+  }
+
+  async function onPaste(e) {
+    // el texto normal lo pega el navegador; aquí solo capturas y archivos
+    if (!e.clipboardData?.types.includes('Files')) return;
+    e.preventDefault();
+    pasteError = '';
+    saving += 1;
+    try {
+      const pasted = await readPaste(e.clipboardData);
+      if (pasted.kind === 'text') {
+        input.setRangeText(pasted.text, input.selectionStart, input.selectionEnd, 'end');
+        prompt = input.value;
+      } else if (pasted.kind === 'paths') {
+        const added = pasted.paths
+          .filter((path) => !files.some((f) => f.path === path))
+          .map((path) => {
+            const name = basename(path);
+            // un archivo copiado conserva su nombre; una captura es la única imagen pegada
+            const image = pasted.images.find((i) => i.name === name) ?? (pasted.paths.length === 1 ? pasted.images[0] : null);
+            return { path, name, preview: image ? URL.createObjectURL(image) : '' };
+          });
+        files = [...files, ...added];
+      }
+    } catch (err) {
+      pasteError = `Could not paste: ${err}`;
+    } finally {
+      saving -= 1;
+    }
   }
 
   function onKey(e) {
     if (e.key === 'Tab') {
       e.preventDefault();
       cycleAgent(e.shiftKey ? -1 : 1);
-    } else if (e.key === 'Enter' && !e.shiftKey) {
+    } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       submit();
     } else if (e.key === 'Escape') {
@@ -92,12 +154,12 @@
   <div class="col">
     <div class="brand"><img src={logo} alt="" />Codigma CLI</div>
     <div class="ctx">
-      <button class="dir" onclick={() => (menu = menu === 'dir' ? null : 'dir')}>
+      <button class="dir" title={dir} onclick={() => (menu = menu === 'dir' ? null : 'dir')}>
         <span class="ico">{@html ICONS.folder}</span>
-        <span>{displayPath(dir, $cwdHome) || '~'}</span>
+        <span class="cut">{displayPath(dir, $cwdHome) || '~'}</span>
       </button>
       {#if git?.repo}
-        <span class="branch"><span class="ico">{@html ICONS.branch}</span>{git.branch}</span>
+        <span class="branch"><span class="ico">{@html ICONS.branch}</span><span class="cut">{git.branch}</span></span>
       {/if}
       {#if mod}
         <span class="mod" title="Opens in this module"><i style:background={mod.color}></i>{mod.name}</span>
@@ -131,16 +193,39 @@
       {/if}
     </div>
 
-    <div class="prompt-row">
+    <div class="prompt-row" class:long bind:clientWidth={rowWidth}>
       <span class="p-logo">{@html AI_LOGOS[spec.id]?.svg ?? ''}</span>
-      <input
+      <textarea
+        rows="1"
         bind:this={input}
         bind:value={prompt}
         onkeydown={onKey}
+        onpaste={onPaste}
         placeholder={isHome ? 'What should we build?' : `What should we build in ${project}?`}
         spellcheck="false"
-      />
+      ></textarea>
     </div>
+
+    {#if files.length}
+      <div class="files">
+        {#each files as f (f.path)}
+          <div class="file" title={f.path}>
+            {#if f.preview}
+              <img src={f.preview} alt="" />
+            {:else}
+              <span class="ico">{@html ICONS.files}</span>
+            {/if}
+            <span class="f-name">{f.name}</span>
+            <button aria-label="Remove" title="Remove" onclick={() => removeFile(f)}>
+              <span class="ico">{@html ICONS.x}</span>
+            </button>
+          </div>
+        {/each}
+      </div>
+    {/if}
+    {#if pasteError}
+      <div class="hint err">{pasteError}</div>
+    {/if}
 
     <div class="opts">
       <button class="agent" title="Switch agent (Tab)" onclick={() => cycleAgent()}>
@@ -204,7 +289,7 @@
       </div>
 
       <span class="grow"></span>
-      <button class="send" class:ready={prompt.trim()} title="Start (Enter)" onclick={submit}>
+      <button class="send" class:ready title="Start (Enter) · New line (Shift+Enter)" onclick={submit}>
         <span class="ico">{@html ICONS.arrowUp}</span>
       </button>
     </div>
@@ -247,6 +332,7 @@
     padding-bottom: 12vh;
     background: var(--bg);
     z-index: 5;
+    container: launcher / inline-size;
   }
 
   .col {
@@ -289,7 +375,19 @@
     display: inline-flex;
     align-items: center;
     gap: 9px;
+    min-width: 0;
+    white-space: nowrap;
     color: var(--text-2);
+  }
+
+  .open-term {
+    flex-shrink: 0;
+  }
+
+  .cut {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .dir:hover,
@@ -312,15 +410,20 @@
 
   .prompt-row {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 14px;
   }
 
   .p-logo {
     width: 26px;
     height: 26px;
+    margin-top: 6px;
     flex-shrink: 0;
     display: inline-flex;
+  }
+
+  .long .p-logo {
+    margin-top: 0;
   }
 
   .p-logo :global(svg) {
@@ -328,9 +431,13 @@
     height: 100%;
   }
 
-  .prompt-row input {
+  .prompt-row textarea {
     flex: 1;
     min-width: 0;
+    max-height: 40vh;
+    resize: none;
+    overflow-y: auto;
+    line-height: 1.3;
     background: none;
     border: none;
     outline: none;
@@ -341,8 +448,61 @@
     caret-color: var(--accent);
   }
 
-  .prompt-row input::placeholder {
+  .prompt-row.long textarea {
+    font-size: 18px;
+    letter-spacing: 0;
+    line-height: 1.45;
+  }
+
+  .prompt-row textarea::placeholder {
     color: #8a8a8a;
+  }
+
+  .files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-left: 40px;
+  }
+
+  .file {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 240px;
+    padding: 5px 7px;
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    background: var(--bg-2);
+    color: var(--text-2);
+    font-size: 12.5px;
+  }
+
+  .file img {
+    width: 34px;
+    height: 34px;
+    object-fit: cover;
+    border-radius: 5px;
+    flex-shrink: 0;
+  }
+
+  .f-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .file button:hover {
+    color: var(--text);
+  }
+
+  .file button .ico {
+    width: 12px;
+    height: 12px;
+  }
+
+  .hint.err {
+    color: var(--danger);
   }
 
   .opts {
@@ -357,6 +517,7 @@
     display: inline-flex;
     align-items: center;
     gap: 10px;
+    white-space: nowrap;
     color: var(--text);
     font-weight: 600;
   }
@@ -378,6 +539,7 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
+    white-space: nowrap;
     color: var(--text-2);
   }
 
@@ -399,6 +561,7 @@
     width: 30px;
     height: 30px;
     border-radius: 50%;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -442,7 +605,7 @@
 
   .dir-menu {
     left: 0;
-    width: 420px;
+    width: min(420px, 100%);
   }
 
   .m-item {
@@ -487,5 +650,47 @@
     position: absolute;
     inset: 0;
     z-index: 1;
+  }
+
+  /* con el editor y el explorador abiertos queda poco ancho: las filas se reparten en varias líneas */
+  @container launcher (max-width: 560px) {
+    .col {
+      gap: 18px;
+    }
+
+    .ctx {
+      flex-wrap: wrap;
+      gap: 10px 16px;
+    }
+
+    .dir,
+    .branch {
+      max-width: 100%;
+    }
+
+    .ctx .grow {
+      display: none;
+    }
+
+    .prompt-row textarea {
+      font-size: 20px;
+    }
+
+    .p-logo {
+      width: 22px;
+      height: 22px;
+      margin-top: 2px;
+    }
+
+    .opts {
+      flex-wrap: wrap;
+      gap: 12px 16px;
+    }
+
+    .opts,
+    .files,
+    .hint {
+      padding-left: 0;
+    }
   }
 </style>
