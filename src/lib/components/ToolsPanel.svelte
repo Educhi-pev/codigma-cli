@@ -215,16 +215,23 @@
 
 <style>
   .panel {
-    width: 0;
-    overflow: hidden;
-    flex-shrink: 0;
-    transition: width 0.18s ease;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 300px;
+    transform: translateX(100%);
+    transition: transform 0.18s ease;
     background: var(--bg-panel);
     border-left: 1px solid var(--border);
+    box-shadow: -14px 0 34px rgba(0, 0, 0, 0.4);
+    z-index: 20;
+    visibility: hidden;
   }
 
   .panel.open {
-    width: 300px;
+    transform: translateX(0);
+    visibility: visible;
   }
 
   .inner {

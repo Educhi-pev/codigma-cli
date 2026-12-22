@@ -11,7 +11,7 @@ pub struct ShellInfo {
 
 /// Busca un ejecutable en PATH (con extensiones de PATHEXT en Windows).
 #[cfg(windows)]
-fn find_in_path(name: &str) -> Option<String> {
+pub fn find_in_path(name: &str) -> Option<String> {
     let path_var = std::env::var("PATH").ok()?;
     let exts: Vec<String> = std::env::var("PATHEXT")
         .unwrap_or_else(|_| ".EXE;.CMD;.BAT".into())
@@ -82,35 +82,84 @@ pub fn detect_shells() -> Vec<ShellInfo> {
     out
 }
 
-#[cfg(target_os = "macos")]
-pub fn detect_shells() -> Vec<ShellInfo> {
-    let mut out = Vec::new();
-    for (id, name, short, path) in [
-        ("zsh", "zsh", "zsh", "/bin/zsh"),
-        ("bash", "bash", "bash", "/bin/bash"),
-    ] {
-        if std::path::Path::new(path).is_file() {
-            out.push(ShellInfo {
-                id: id.into(),
-                name: name.into(),
-                short: short.into(),
-                path: path.into(),
-                args: vec![],
-            });
+/// Busca un ejecutable en PATH (Unix: separador ':').
+#[cfg(not(windows))]
+pub fn find_in_path(name: &str) -> Option<String> {
+    let path_var = std::env::var("PATH").ok()?;
+    for dir in path_var.split(':') {
+        if dir.is_empty() {
+            continue;
+        }
+        let p = std::path::Path::new(dir).join(name);
+        if p.is_file() {
+            return Some(p.to_string_lossy().to_string());
         }
     }
+    None
+}
+
+#[cfg(not(windows))]
+fn push_shell(out: &mut Vec<ShellInfo>, id: &str, name: &str, short: &str, path: String) {
+    if out.iter().any(|s| s.id == id) {
+        return;
+    }
+    out.push(ShellInfo {
+        id: id.into(),
+        name: name.into(),
+        short: short.into(),
+        path,
+        args: vec![],
+    });
+}
+
+/// Detección compartida para macOS y Linux:
+/// 1. `$SHELL` del usuario (la shell por defecto de la sesión) va primero.
+/// 2. Luego las conocidas si están instaladas: zsh, fish, bash, sh.
+/// 3. Fallback a las rutas absolutas clásicas de Unix.
+#[cfg(not(windows))]
+fn detect_shells_unix() -> Vec<ShellInfo> {
+    let mut out = Vec::new();
+
+    if let Ok(sh) = std::env::var("SHELL") {
+        if std::path::Path::new(&sh).is_file() {
+            let name = std::path::Path::new(&sh)
+                .file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| sh.clone());
+            push_shell(&mut out, &name, &name, &name, sh);
+        }
+    }
+
+    for id in ["zsh", "fish", "bash", "sh"] {
+        if let Some(p) = find_in_path(id) {
+            push_shell(&mut out, id, id, id, p);
+        }
+    }
+
+    if out.is_empty() {
+        for p in ["/bin/zsh", "/usr/bin/zsh", "/bin/bash", "/usr/bin/bash", "/bin/sh"] {
+            if std::path::Path::new(p).is_file() {
+                let name = std::path::Path::new(p)
+                    .file_name()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "sh".into());
+                push_shell(&mut out, &name, &name, &name, p.to_string());
+                break;
+            }
+        }
+    }
+
     out
+}
+
+#[cfg(target_os = "macos")]
+pub fn detect_shells() -> Vec<ShellInfo> {
+    detect_shells_unix()
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
 pub fn detect_shells() -> Vec<ShellInfo> {
-    vec![ShellInfo {
-        id: "bash".into(),
-        name: "bash".into(),
-        short: "bash".into(),
-        path: "/bin/bash".into(),
-        args: vec![],
-    }]
+    detect_shells_unix()
 }
 
 pub fn find_shell(id: &str) -> Option<ShellInfo> {

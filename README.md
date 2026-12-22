@@ -1,16 +1,22 @@
-# Terminal
+# Codigma CLI
 
 Terminal moderna multiplataforma (Windows + macOS), estilo Warp pero ligera (~5–15MB de instalador).
 
 **Stack:** Tauri 2 · Rust (PTY nativo) · Svelte 5 · xterm.js
 
-## Características
+## Características (réplica del diseño del video)
 
-- **Secciones (pestañas)** con badge de shell visible: PowerShell / CMD en Windows, zsh en macOS
-- **Sesiones** como sub-tabs dentro de cada sección (múltiples shells en paralelo)
-- **Tools Panel** colapsable (`Ctrl+B`) con explorador de archivos y búsqueda por nombre
-- **Sincronía de carpeta**: `cd` en la terminal mueve el panel · navegar en el panel hace `cd` en la terminal
-- **Logo de AI** en la sesión cuando corre una CLI de AI (claude, codex, gemini…) — Fase 2
+- **Sidebar de agentes** a toda altura: *New session*, buscador (`/`), filtros All / Waiting / Working, sesiones agrupadas por proyecto con título, estado y tiempo
+- **Working / Waiting real**: agente con salida reciente = Working; en silencio = Waiting (punto azul si terminó mientras mirabas otra cosa)
+- **Lanzadores de CLIs** en el pie del sidebar con tarjeta de uso al pasar el mouse: tokens de los últimos 7 días (Claude Code, Codex y OpenCode, leídos de sus registros locales) y % de límite restante si la CLI lo publica. Para verlo en Claude Code, activar `scripts/claude-statusline.mjs`
+- **Spaces** (pestañas superiores) por proyecto, con logo del agente activo
+- **Launcher "What should we build in X?"**: carpeta + rama, agente (Tab para cambiar), modelo y permisos (Ask first / Auto-edit / Full access) → lanza `claude` / `codex` / `gemini` con el prompt
+- **Paneles**: split a la derecha o abajo, divisores arrastrables, maximizar, y **arrastrar un panel por su cabecera** para moverlo a otro borde o intercambiarlo
+- **Prompt por bloques** (integración de shell para PowerShell, CMD, bash, zsh y fish): `📁 ~/ruta  ⎇ rama  ±N +N −N`, comando en la línea siguiente y separador entre bloques. Desactivable con `TERMINAL_NO_INTEGRATION=1`
+- Ventana sin bordes con semáforos (nativos en macOS), panel de archivos (`Ctrl+B`)
+
+- **Módulos de trabajo**: agrupan en el sidebar los agentes y terminales de un mismo proyecto o tarea, con nombre y color. Se crean con el ícono de capas; clic derecho en una pestaña o agente para moverlo. Lo que abras desde un módulo se queda en él
+- **Avisos del sistema** cuando un agente termina y no lo estás mirando; en Windows, clic en el aviso para ir a la sesión. Se apagan con la campana
 
 ## Requisitos de desarrollo
 
@@ -32,24 +38,39 @@ npm run icons      # regenerar íconos desde scripts/icon.png
 
 | Atajo | Acción |
 |---|---|
-| `Ctrl+B` | Abrir/cerrar Tools Panel |
-| `Ctrl+Shift+T` | Nueva sesión en la sección activa |
-| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Siguiente / anterior sección |
+| `Ctrl/⌘+Shift+T` | Nueva pestaña con terminal |
+| `Ctrl/⌘+Shift+N` | Nueva sesión de agente (launcher) |
+| `Ctrl/⌘+Shift+D` | Split a la derecha |
+| `Ctrl/⌘+Shift+E` | Split abajo |
+| `Ctrl/⌘+Shift+S` | Mostrar/ocultar sidebar |
+| `Ctrl/⌘+B` | Panel de archivos |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Siguiente / anterior space |
+| `/` (fuera de la terminal) | Buscar agentes |
+| `Tab` (en el launcher) | Cambiar de agente |
+
+## Previsualizar la UI sin Tauri
+
+`npm run dev` y abrir `http://localhost:1420/preview.html` (mock del backend). Escenarios: `?agents`, `?launcher`.
 
 ## Estructura
 
 ```
+ARQUITECTURA_ANALISIS.md  Análisis del video fuente + plan de réplica
 src/                     Frontend Svelte
 ├── App.svelte           Layout + atajos + eventos PTY
 ├── lib/
-│   ├── stores.ts        Estado: secciones, sesiones, cwd
+│   ├── stores.ts        Estado: spaces, sesiones, agentes, uso local
 │   ├── termManager.ts   Ciclo de vida de instancias xterm.js
-│   └── components/      TabBar, SessionTabs, TerminalView, ToolsPanel, StatusBar
+│   ├── ai-logos.ts      Logos SVG de las CLIs de AI detectables
+│   ├── icons.ts         Íconos de línea
+│   ├── domain/          layout (árbol de splits), agents (comandos), path
+│   └── components/      Sidebar, TopBar, Workspace, PaneView, HomeLauncher, UsageCard…
 src-tauri/               Backend Rust
 ├── src/
 │   ├── lib.rs           Comandos Tauri (PTY, dir, búsqueda)
 │   ├── pty.rs           Sesiones PTY (portable-pty / ConPTY)
 │   ├── shells.rs        Detección de shells instalados
+│   ├── integration.rs   Prompt por bloques (OSC 7 / 633) por shell
 │   └── ai.rs            Watcher de CLIs de AI activas (evento `ai-status`)
 scripts/gen-icon.mjs     Generador del ícono de la app
 scripts/cargo-check-sac.ps1  Reintenta cargo borrando build scripts bloqueados por SAC
@@ -66,7 +87,21 @@ scripts/cargo-check-sac.ps1  Reintenta cargo borrando build scripts bloqueados p
 
 - [x] **Fase 0** — Cimientos: Tauri + Svelte + xterm + tema + íconos
 - [x] **Fase 1** — Núcleo terminal: PTY, secciones con badge, sub-tabs de sesiones, Tools Panel navegable
-- [ ] **Fase 2** — Detección de CLI AI activa + logo en la sesión
+- [x] **Fase 2** — Detección de CLI AI activa + logo en la sesión (watcher `ai.rs` → evento `ai-status`)
 - [ ] **Fase 3** — Tools Panel completo: watch de archivos, búsqueda por contenido (ripgrep), shell integration OSC 7
 - [ ] **Fase 4** — Command palette, restauración de sesiones, notificaciones
 - [ ] **Fase 5** — Temas, splits, plugins del panel, SSH, auto-update
+
+### Ideas de diseño (referencia: terminal de agentes AI — `ARQUITECTURA_ANALISIS.md`)
+
+- [x] Lanzador rápido de CLIs en el pie del sidebar (claude, codex, gemini, opencode, aider)
+- [x] Estado por sesión estilo Waiting/Working con chip animado (chip "Working" cuando hay CLI AI activa)
+- [x] Buscador/filtros de sesiones en el sidebar (All / Waiting / Working)
+- [x] Header por panel: ruta, branch git y stats de diff `±N +N −N` (comando Rust `git_info`, poll 3 s)
+- [x] Agrupar sesiones por proyecto/carpeta en el sidebar (campo `Section.project`, renombra el tab al hacer `cd`)
+- [x] Banner de la CLI al iniciar sesión (logo, `user@host`, SO, shell y cwd — comando `sys_info`)
+- [x] Iconos de acción en TopBar (nueva sesión, tools, estadísticas, ajustes)
+- [x] Reconocimiento de plataforma: Windows (PowerShell/CMD/PS7), macOS (`$SHELL`/zsh/bash), Linux (`$SHELL`/fish/zsh/bash/sh)
+- [x] Splits horizontales con header por panel (arrastre de ancho y botón maximizar/restaurar)
+- [x] Launcher "What should we build?" + detección de proveedores locales instalados
+- [x] Integración OSC 7 + título automático desde prompt de agente + `esc to cancel` / `auto · modelo · medium`

@@ -20,16 +20,61 @@ pub struct AiCli {
 }
 
 pub static AI_CLIS: &[AiCli] = &[
+    AiCli { id: "agy" },
+    AiCli { id: "antigravity" },
     AiCli { id: "claude" },
     AiCli { id: "codex" },
     AiCli { id: "gemini" },
     AiCli { id: "opencode" },
     AiCli { id: "aider" },
+    AiCli { id: "kilo" },
     AiCli { id: "copilot" },
     AiCli { id: "cursor" },
     AiCli { id: "goose" },
     AiCli { id: "crush" },
 ];
+
+#[derive(Clone, serde::Serialize)]
+pub struct AiProviderInfo {
+    pub id: String,
+    pub label: String,
+    pub installed: bool,
+    pub detail: String,
+    pub percent: Option<u8>,
+}
+
+/// Detecta proveedores de CLI instalados en el PATH local sin inventar cuotas remotas.
+pub fn detect_providers() -> Vec<AiProviderInfo> {
+    let specs: &[(&str, &str)] = &[
+        ("claude", "Claude Code"),
+        ("opencode", "OpenCode"),
+        ("agy", "Antigravity"),
+        ("codex", "Codex"),
+        ("gemini", "Gemini CLI"),
+        ("kilo", "Kilo CLI"),
+        ("aider", "Aider"),
+    ];
+
+    specs
+        .iter()
+        .map(|&(id, label)| {
+            let installed = crate::shells::find_in_path(id).is_some()
+                || (id == "agy" && crate::shells::find_in_path("antigravity").is_some());
+            let detail = if installed {
+                "Plan limits unavailable".to_string()
+            } else {
+                "Not installed".to_string()
+            };
+            AiProviderInfo {
+                id: id.to_string(),
+                label: label.to_string(),
+                installed,
+                detail,
+                percent: None,
+            }
+        })
+        .collect()
+}
 
 #[derive(Clone, serde::Serialize)]
 pub struct AiStatus {

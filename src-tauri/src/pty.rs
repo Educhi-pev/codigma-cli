@@ -40,12 +40,22 @@ impl Session {
     }
 }
 
+pub fn resolve_initial_cwd(cwd: Option<&str>) -> String {
+    if let Some(dir) = cwd.map(str::trim).filter(|s| !s.is_empty()) {
+        if std::path::Path::new(dir).is_dir() {
+            return dir.to_string();
+        }
+    }
+    crate::home_dir_string()
+}
+
 pub fn create_session(
     app: tauri::AppHandle,
     sessions: SharedSessions,
     shell_id: &str,
     cols: u16,
     rows: u16,
+    cwd: Option<String>,
 ) -> Result<String, String> {
     let shell = crate::shells::find_shell(shell_id)
         .ok_or_else(|| format!("shell desconocido: {shell_id}"))?;
@@ -61,13 +71,23 @@ pub fn create_session(
         .map_err(|e| e.to_string())?;
 
     let mut cmd = CommandBuilder::new(&shell.path);
-    cmd.args(&shell.args);
-    cmd.cwd(crate::home_dir_string());
+    let args = crate::integration::apply(&shell, &mut cmd);
+    cmd.args(&args);
+    cmd.cwd(resolve_initial_cwd(cwd.as_deref()));
 
-    #[cfg(not(windows))]
-    {
-        cmd.env("TERM", "xterm-256color");
-        cmd.env("COLORTERM", "truecolor");
+    // También en Windows: sin COLORTERM las TUIs pueden degradar a 256 colores.
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
+    // No heredar la identidad de la terminal o del agente que lanzó la app.
+    for key in [
+        "TERM_PROGRAM",
+        "TERM_PROGRAM_VERSION",
+        "WT_SESSION",
+        "CLAUDECODE",
+        "CLAUDE_CODE_ENTRYPOINT",
+        "AI_AGENT",
+    ] {
+        cmd.env_remove(key);
     }
 
     let child = pair
@@ -193,3 +213,23 @@ fn spawn_reader(
 // mantener el tipo de sesión referenciado desde lib.rs
 #[allow(dead_code)]
 type _Sessions = HashMap<String, Session>;
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_initial_cwd;
+
+    #[test]
+    fn falls_back_to_home_for_missing_cwd() {
+        let home = crate::home_dir_string();
+        assert_eq!(resolve_initial_cwd(None), home);
+        assert_eq!(resolve_initial_cwd(Some("   ")), home);
+        assert_eq!(resolve_initial_cwd(Some("/nonexistent/dir/xyz123")), home);
+    }
+
+    #[test]
+    fn preserves_existing_directory() {
+        let tmp = std::env::temp_dir();
+        let tmp_str = tmp.to_string_lossy().to_string();
+        assert_eq!(resolve_initial_cwd(Some(&tmp_str)), tmp_str);
+    }
+}

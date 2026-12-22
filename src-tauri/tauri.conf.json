@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Terminal",
+  "productName": "Codigma CLI",
   "version": "0.1.0",
   "identifier": "com.paiva.terminal",
   "build": {
@@ -12,12 +12,16 @@
   "app": {
     "windows": [
       {
-        "title": "Terminal",
-        "width": 1360,
-        "height": 840,
-        "minWidth": 640,
-        "minHeight": 400,
-        "center": true
+        "title": "Codigma CLI",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 760,
+        "minHeight": 480,
+        "center": true,
+        "label": "main",
+        "decorations": false,
+        "transparent": false,
+        "backgroundColor": "#000000"
       }
     ],
     "security": {

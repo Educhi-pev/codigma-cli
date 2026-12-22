@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Codigma CLI (preview)</title>
+    <script>
+      // Mock temporal de Tauri para previsualizar la UI en el navegador.
+      (function () {
+        const cbs = new Map();
+        const listeners = {};
+        let next = 1;
+        const home = 'C:\\Users\\dev';
+        const emit = (event, payload) =>
+          (listeners[event] || []).forEach((id) => cbs.get(id)?.({ event, id: 0, payload }));
+        window.__mockEmit = emit;
+        const ESC = '\x1b';
+        let first = true;
+        const prompt = (dir) =>
+          (first ? ((first = false), '') : '\r\n') +
+          `${ESC}]633;A${ESC}\\   ${ESC}[1m${dir}${ESC}[0m  ${ESC}[38;2;192;132;252m⎇ main${ESC}[0m  ${ESC}[38;2;227;179;65m±11${ESC}[0m ${ESC}[38;2;63;185;80m+799${ESC}[0m ${ESC}[38;2;248;81;73m−382${ESC}[0m\r\n`;
+        const script = () => {
+          first = true;
+          let s = '';
+          s += prompt('~');
+          s += `${ESC}[32mls${ESC}[0m\r\n`;
+          s += 'Desktop    Documents   Downloads   Music     Pictures\r\nDev        OneDrive    Videos      scoop     llm\r\n';
+          s += prompt('~');
+          s += `${ESC}[32mcd${ESC}[0m Dev\r\n`;
+          s += prompt('~/Dev');
+          return s;
+        };
+        window.__TAURI_INTERNALS__ = {
+          transformCallback(cb) {
+            const id = next++;
+            cbs.set(id, cb);
+            return id;
+          },
+          unregisterCallback(id) {
+            cbs.delete(id);
+          },
+          convertFileSrc: (p) => p,
+          async invoke(cmd, args) {
+            switch (cmd) {
+              case 'plugin:event|listen':
+                (listeners[args.event] ||= []).push(args.handler);
+                return next++;
+              case 'plugin:event|unlisten':
+                return null;
+              case 'list_shells':
+                return [
+                  { id: 'powershell', name: 'PowerShell', short: 'PS', path: '', args: [] },
+                  { id: 'cmd', name: 'CMD', short: 'CMD', path: '', args: [] },
+                ];
+              case 'get_home':
+                return home;
+              case 'sys_info':
+                return { user: 'dev', host: 'PC', os: 'Windows' };
+              case 'platform':
+                return 'windows';
+              case 'git_info':
+                return { repo: true, branch: 'main', ahead: 0, behind: 0, files: 11, added: 799, removed: 382 };
+              case 'list_ai_providers':
+                return [
+                  { id: 'claude', label: 'Claude Code', installed: true, detail: 'claude 2.1', percent: null },
+                  { id: 'codex', label: 'Codex', installed: true, detail: 'codex 0.9', percent: null },
+                  { id: 'gemini', label: 'Gemini CLI', installed: false, detail: 'no instalado', percent: null },
+                ];
+              case 'create_session': {
+                const id = 'sess-' + next++;
+                window.__mockSessions = [...(window.__mockSessions || []), id];
+                setTimeout(() => emit('pty-data', { sessionId: id, data: script() }), 300);
+                return id;
+              }
+              case 'token_usage':
+                return args.cli === 'claude'
+                  ? {
+                      supported: true,
+                      buckets: [6, 4, 3, 1, 0].map((d, i) => ({ at: Math.floor(Date.now() / 1000) - d * 86400, tokens: 210000 * (i + 1), cached: 9000000 })),
+                      limits: [
+                        { label: '5h', used: 38, resetsAt: Math.floor(Date.now() / 1000) + 7500 },
+                        { label: 'Week', used: 84, resetsAt: Math.floor(Date.now() / 1000) + 300000 },
+                      ],
+                      limitsAt: null,
+                    }
+                  : { supported: args.cli === 'opencode', buckets: [], limits: [], limitsAt: null };
+              case 'notify':
+                (window.__notified ||= []).push(args);
+                return null;
+              case 'list_dir':
+                return [];
+              default:
+                return null;
+            }
+          },
+        };
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+    <script type="module">
+      const q = new URLSearchParams(location.search);
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      await wait(900);
+      const st = window.__stores;
+      if (q.has('agents')) {
+        await st.splitPane('right');
+        await st.splitPane('bottom');
+        await wait(300);
+        const ids = window.__mockSessions;
+        window.__mockEmit('ai-status', { sessions: { [ids[1]]: 'claude', [ids[2]]: 'codex' } });
+        st.sections.update((l) => l.map((s) => ({ ...s, sessions: s.sessions.map((x, i) => (i === 1 ? { ...x, title: 'Git Commit And Push', titled: true } : x)) })));
+        setInterval(() => st.markActivity(ids[1]), 300);
+      }
+      if (q.has('modules')) {
+        const run = async (opts, mod) => {
+          await st.createSection({ ...opts, moduleId: mod ?? null });
+          return window.__mockSessions.at(-1);
+        };
+        let list;
+        st.modules.subscribe((v) => (list = v));
+        st.modules.set([]);
+        for (const name of ['Tienda web', 'App móvil', 'Ideas']) {
+          st.createModule();
+          st.renameModule(list.at(-1).id, name);
+        }
+        const [web, app] = list.map((m) => m.id);
+        const a = await run({ cwd: 'C:\\dev\\tienda' }, web);
+        const b = await run({ cwd: 'C:\\dev\\tienda' }, web);
+        const c = await run({ cwd: 'C:\\dev\\tienda' }, web);
+        const d = await run({ cwd: 'C:\\dev\\movil' }, app);
+        const e = await run({ cwd: 'C:\\dev\\suelto' });
+        await wait(500);
+        st.markEnter(c, 'npm run dev');
+        window.__mockEmit('ai-status', { sessions: { [a]: 'claude', [b]: 'codex', [d]: 'opencode', [e]: 'claude' } });
+        await wait(200);
+        window.__mockEmit('pty-data', { sessionId: a, data: '\x1b]0;✳ Arreglar el carrito de compras\x07' });
+        st.handleInputLine(a, 'revisa por qué el total sale mal');
+        window.__ids = { a, b, c, d, e, web, app };
+        const end = Date.now() + 7000;
+        const beat = setInterval(() => (q.has('finish') && Date.now() > end ? clearInterval(beat) : st.markActivity(a)), 300);
+      }
+      if (q.has('launcher')) st.openLauncher();
+    </script>
+  </body>
+</html>

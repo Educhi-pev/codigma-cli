@@ -2,25 +2,36 @@
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
   import { listen } from '@tauri-apps/api/event';
-  import TabBar from './lib/components/TabBar.svelte';
-  import SessionTabs from './lib/components/SessionTabs.svelte';
-  import TerminalView from './lib/components/TerminalView.svelte';
-  import StatusBar from './lib/components/StatusBar.svelte';
+  import TopBar from './lib/components/TopBar.svelte';
+  import Sidebar from './lib/components/Sidebar.svelte';
+  import Workspace from './lib/components/Workspace.svelte';
+  import HomeLauncher from './lib/components/HomeLauncher.svelte';
   import ToolsPanel from './lib/components/ToolsPanel.svelte';
+  import ModuleMenu from './lib/components/ModuleMenu.svelte';
   import {
     sections,
     activeSectionId,
+    sidebarOpen,
+    showLauncher,
+    aiBySession,
+    refreshActiveGit,
     initShells,
     loadHome,
+    loadAiProviders,
     createSection,
-    addSession,
+    splitPane,
     cycleSection,
     handlePtyExit,
     toggleTools,
-    aiBySession,
+    toggleSidebar,
+    openLauncher,
+    tick,
+    windowFocused,
+    focusFromNotification,
   } from './lib/stores.js';
 
   let bootError = $state('');
+  let sidebarRef = $state();
 
   onMount(() => {
     const unlisteners = [];
@@ -29,23 +40,25 @@
     (async () => {
       try {
         await loadHome();
+        await loadAiProviders();
         const list = await initShells();
         if (disposed) return;
         if (list.length === 0) {
-          bootError = 'No se detectó ningún shell instalado en el sistema.';
+          bootError = 'No shell was found on this system.';
           return;
         }
         await createSection();
       } catch (e) {
-        if (!disposed) bootError = 'Error de arranque: ' + String(e);
+        if (!disposed) bootError = 'Startup error: ' + String(e);
       }
     })();
+
+    const clock = setInterval(tick, 1000);
+    const gitTimer = setInterval(() => refreshActiveGit(), 4000);
 
     listen('pty-exit', (ev) => handlePtyExit(ev.payload))
       .then((f) => unlisteners.push(f))
       .catch(() => {});
-
-    // Fase 2: estado de CLIs de AI por sesión (emite el watcher de Rust)
     listen('ai-status', (ev) => {
       const map = ev.payload?.sessions;
       if (map && typeof map === 'object') aiBySession.set(map);
@@ -53,81 +66,119 @@
       .then((f) => unlisteners.push(f))
       .catch(() => {});
 
+    listen('notify-click', (ev) => focusFromNotification(ev.payload))
+      .then((f) => unlisteners.push(f))
+      .catch(() => {});
+
+    const inField = () => {
+      const a = document.activeElement;
+      return a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement;
+    };
+
     const onKey = (e) => {
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && !e.shiftKey && e.key.toLowerCase() === 'b') {
+      const k = e.key.toLowerCase();
+      const stop = () => {
         e.preventDefault();
         e.stopPropagation();
+      };
+      if (k === 't' && ((mod && e.shiftKey) || (e.metaKey && !e.shiftKey))) {
+        stop();
+        createSection();
+      } else if (mod && e.shiftKey && k === 'n') {
+        stop();
+        openLauncher();
+      } else if (mod && e.shiftKey && k === 'd') {
+        stop();
+        splitPane('right');
+      } else if (mod && e.shiftKey && k === 'e') {
+        stop();
+        splitPane('bottom');
+      } else if (mod && e.shiftKey && k === 's') {
+        stop();
+        toggleSidebar();
+      } else if (mod && !e.shiftKey && k === 'b') {
+        stop();
         toggleTools();
-      } else if (mod && e.shiftKey && e.key.toLowerCase() === 't') {
-        e.preventDefault();
-        e.stopPropagation();
-        const id = get(activeSectionId);
-        if (id) addSession(id);
       } else if (mod && e.key === 'Tab') {
-        e.preventDefault();
-        e.stopPropagation();
+        stop();
         cycleSection(e.shiftKey ? -1 : 1);
+      } else if (e.key === 'Escape' && get(showLauncher) && get(sections).length > 0 && !inField()) {
+        showLauncher.set(false);
+      } else if (e.key === '/' && !mod && !e.altKey && !inField() && !document.activeElement?.closest('.xterm')) {
+        e.preventDefault();
+        sidebarOpen.set(true);
+        requestAnimationFrame(() => sidebarRef?.focusSearch?.());
       }
     };
-    // fase captura: se registra antes que xterm para que los atajos no lleguen al shell
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('focus', windowFocused);
 
     return () => {
       disposed = true;
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('focus', windowFocused);
+      clearInterval(clock);
+      clearInterval(gitTimer);
       unlisteners.forEach((f) => f());
     };
   });
 </script>
 
 <div class="app">
-  <TabBar />
-  <SessionTabs />
+  {#if $sidebarOpen}
+    <Sidebar bind:this={sidebarRef} />
+  {/if}
 
-  <div class="body">
-    <div class="term-host">
-      {#each $sections as section (section.id)}
-        {#each section.sessions as session (session.id)}
-          <TerminalView
-            sessionId={session.id}
-            visible={section.id === $activeSectionId && session.id === section.activeSessionId}
-          />
+  <div class="main">
+    <TopBar />
+    <div class="content">
+      <div class="stage">
+        {#each $sections as section (section.id)}
+          <Workspace {section} visible={section.id === $activeSectionId && !$showLauncher} />
         {/each}
-      {/each}
 
-      {#if bootError}
-        <div class="boot-error">
-          <p>{bootError}</p>
-        </div>
-      {/if}
+        {#if $showLauncher || ($sections.length === 0 && !bootError)}
+          <HomeLauncher />
+        {/if}
+
+        {#if bootError}
+          <div class="boot-error">{bootError}</div>
+        {/if}
+      </div>
+      <ToolsPanel />
     </div>
-
-    <ToolsPanel />
   </div>
 
-  <StatusBar />
+  <ModuleMenu />
 </div>
 
 <style>
   .app {
     height: 100%;
     display: flex;
-    flex-direction: column;
     overflow: hidden;
+    background: var(--bg);
   }
 
-  .body {
+  .main {
     flex: 1;
+    min-width: 0;
     display: flex;
-    min-height: 0;
+    flex-direction: column;
   }
 
-  .term-host {
+  .content {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+
+  .stage {
     position: relative;
     flex: 1;
     min-width: 0;
-    background: var(--bg);
   }
 
   .boot-error {
@@ -137,7 +188,6 @@
     align-items: center;
     justify-content: center;
     color: var(--danger);
-    font-size: 13px;
     padding: 20px;
     text-align: center;
   }

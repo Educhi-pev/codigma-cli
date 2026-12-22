@@ -1,19 +1,37 @@
 :root {
-  --bg: #0f1117;
-  --bg-panel: #141722;
-  --bg-elevated: #1a1e2b;
-  --bg-hover: #1e2333;
-  --border: #242938;
-  --text: #d5dae6;
-  --text-dim: #7d8596;
-  --accent: #5b8cff;
-  --accent-soft: rgba(91, 140, 255, 0.16);
-  --danger: #f85149;
-  --ok: #3fb950;
-  --font-mono: ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Courier New', monospace;
-  --tab-height: 40px;
-  --subtab-height: 34px;
-  --status-height: 26px;
+  /* Paleta del video: negro puro, grises neutros, acentos solo en git/estado */
+  --bg: #000000;
+  --bg-1: #0a0a0a;
+  --bg-2: #111111;
+  --bg-3: #181818;
+  --bg-hover: #121212;
+  --bg-active: #1a1a1a;
+  --line: #1c1c1c;
+  --line-2: #262626;
+  --line-3: #333333;
+  --text: #ededed;
+  --text-2: #a3a3a3;
+  --text-3: #6b6b6b;
+  --text-4: #4a4a4a;
+  --accent: #6ea8ff;
+  --ok: #4ade80;
+  --warn: #e3b341;
+  --danger: #f87171;
+  --branch: #c084fc;
+
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', Inter, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+
+  /* alias usados por ToolsPanel */
+  --bg-panel: #070707;
+  --bg-elevated: var(--bg-2);
+  --border: var(--line-2);
+  --text-dim: var(--text-2);
+  --accent-soft: rgba(110, 168, 255, 0.12);
+
+  --sidebar-w: 280px;
+  --tabbar-h: 40px;
+  --radius: 8px;
 }
 
 * {
@@ -29,34 +47,113 @@ body,
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
 }
 
 button {
-  font-family: inherit;
-  font-size: inherit;
+  font: inherit;
   color: inherit;
   background: none;
   border: none;
-  cursor: pointer;
+  cursor: default;
+}
+
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  user-select: text;
+}
+
+kbd {
+  font-family: var(--font-ui);
+}
+
+/* contenedores de íconos SVG inyectados */
+.ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+}
+
+.ico svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.spin svg {
+  animation: tm-spin 0.9s linear infinite;
+}
+
+@keyframes tm-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2b3145;
-  border-radius: 5px;
-  border: 2px solid var(--bg);
+  background: #222;
+  border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3a4160;
+  background: #2e2e2e;
 }
 
+::-webkit-scrollbar-track,
 ::-webkit-scrollbar-corner {
   background: transparent;
+}
+
+/* ── xterm: bloques de comando (integración de shell) ── */
+.tm-host {
+  position: absolute;
+  inset: 0;
+}
+
+.tm-host .xterm {
+  height: 100%;
+  padding: 4px 0 0 12px;
+}
+
+.tm-host .xterm-viewport {
+  background: transparent !important;
+}
+
+.tm-folder {
+  display: flex;
+  align-items: center;
+  color: #a3a3a3;
+  pointer-events: none;
+}
+
+.tm-folder svg {
+  width: 13px;
+  height: 13px;
+}
+
+.tm-sep {
+  pointer-events: none;
+}
+
+.tm-sep::after {
+  content: '';
+  position: absolute;
+  left: -12px;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: #1a1a1a;
 }

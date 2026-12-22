@@ -1,6 +1,10 @@
 mod ai;
+mod integration;
+mod notify;
+mod paste;
 mod pty;
 mod shells;
+mod usage;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -36,6 +40,24 @@ pub struct DirEntryInfo {
     pub size: u64,
 }
 
+#[derive(Clone, serde::Serialize)]
+pub struct GitInfo {
+    pub repo: bool,
+    pub branch: String,
+    pub ahead: i64,
+    pub behind: i64,
+    pub files: i64,
+    pub added: i64,
+    pub removed: i64,
+}
+
+#[derive(Clone, serde::Serialize)]
+pub struct SysInfo {
+    pub user: String,
+    pub host: String,
+    pub os: String,
+}
+
 pub fn home_dir_string() -> String {
     #[cfg(windows)]
     {
@@ -57,6 +79,101 @@ fn get_home() -> String {
     home_dir_string()
 }
 
+fn git_output(path: &str, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new("git")
+        .arg("--no-optional-locks")
+        .arg("-C")
+        .arg(path)
+        .args(args)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&out.stdout).to_string())
+}
+
+/// Estado git del directorio: rama, ahead/behind y stats de diff (±N +N −N).
+#[tauri::command]
+fn git_info(path: String) -> GitInfo {
+    let mut info = GitInfo {
+        repo: false,
+        branch: String::new(),
+        ahead: 0,
+        behind: 0,
+        files: 0,
+        added: 0,
+        removed: 0,
+    };
+
+    let status = match git_output(&path, &["status", "--porcelain=v2", "--branch"]) {
+        Some(s) => s,
+        None => return info,
+    };
+    info.repo = true;
+
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("# branch.head ") {
+            info.branch = rest.to_string();
+        } else if let Some(rest) = line.strip_prefix("# branch.ab ") {
+            for tok in rest.split_whitespace() {
+                if let Some(n) = tok.strip_prefix('+') {
+                    info.ahead = n.parse().unwrap_or(0);
+                } else if let Some(n) = tok.strip_prefix('-') {
+                    info.behind = n.parse().unwrap_or(0);
+                }
+            }
+        } else if !line.starts_with('#') && line.len() > 2 {
+            // entradas "1 ", "2 ", "u ", "? ", "! " → archivos tocados
+            info.files += 1;
+        }
+    }
+
+    for args in [
+        vec!["diff", "--numstat"],
+        vec!["diff", "--cached", "--numstat"],
+    ] {
+        if let Some(s) = git_output(&path, &args) {
+            for line in s.lines() {
+                let mut it = line.split('\t');
+                if let (Some(a), Some(d)) = (it.next(), it.next()) {
+                    if let Ok(n) = a.parse::<i64>() {
+                        info.added += n;
+                    }
+                    if let Ok(n) = d.parse::<i64>() {
+                        info.removed += n;
+                    }
+                }
+            }
+        }
+    }
+
+    info
+}
+
+/// Datos del usuario/sistema para el banner de sesión (estilo video).
+#[tauri::command]
+fn sys_info() -> SysInfo {
+    let user = std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .unwrap_or_else(|_| "user".into());
+    let host = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_else(|_| "localhost".into());
+    let os = if cfg!(target_os = "macos") {
+        "macOS"
+    } else if cfg!(target_os = "linux") {
+        "Linux"
+    } else {
+        "Windows"
+    };
+    SysInfo {
+        user,
+        host,
+        os: os.into(),
+    }
+}
+
 #[tauri::command]
 fn create_session(
     app: tauri::AppHandle,
@@ -64,8 +181,14 @@ fn create_session(
     shell: String,
     cols: u16,
     rows: u16,
+    cwd: Option<String>,
 ) -> Result<String, String> {
-    pty::create_session(app, state.sessions.clone(), &shell, cols, rows)
+    pty::create_session(app, state.sessions.clone(), &shell, cols, rows, cwd)
+}
+
+#[tauri::command]
+fn list_ai_providers() -> Vec<ai::AiProviderInfo> {
+    ai::detect_providers()
 }
 
 #[tauri::command]
@@ -203,14 +326,22 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             list_shells,
             get_home,
+            git_info,
+            sys_info,
             create_session,
+            list_ai_providers,
             write_session,
             resize_session,
             close_session,
             list_dir,
-            search_files
+            search_files,
+            notify::notify,
+            usage::token_usage,
+            paste::save_pasted_image,
+            paste::clipboard_files
         ])
         .setup(|app| {
+            paste::cleanup_old(app.handle());
             let state = app.state::<AppState>();
             ai::spawn_watcher(app.handle().clone(), state.sessions.clone());
             Ok(())
