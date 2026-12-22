@@ -192,7 +192,6 @@
 <aside class="sidebar">
   <div class="titlebar" data-tauri-drag-region>
     <WindowControls />
-    <BrandLogo />
     <button class="icon-btn" title={`Hide sidebar (${MOD}+Shift+S)`} onclick={toggleSidebar}>
       <span class="ico">{@html ICONS.sidebar}</span>
     </button>
@@ -205,6 +204,10 @@
     >
       <span class="ico">{@html $notifyEnabled ? ICONS.bell : ICONS.bellOff}</span>
     </button>
+  </div>
+
+  <div class="brand-row" data-tauri-drag-region>
+    <BrandLogo size={36} name />
   </div>
 
   <div class="actions">
@@ -735,6 +738,10 @@
 
   .agent.selected {
     background: var(--bg-active);
+  }
+
+  .brand-row {
+    padding: 4px 8px 12px;
   }
 
   .a-logo {
