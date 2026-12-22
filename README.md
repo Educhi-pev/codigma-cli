@@ -12,7 +12,7 @@ Terminal moderna multiplataforma (Windows + macOS), estilo Warp pero ligera (~5�
 - **Working / Waiting real**: agente con salida reciente = Working; en silencio = Waiting (punto azul si terminó mientras mirabas otra cosa)
 - **Lanzadores de CLIs** en el pie del sidebar con tarjeta de uso al pasar el mouse: tokens de los últimos 7 días (Claude Code, Codex y OpenCode, leídos de sus registros locales) y % de límite restante si la CLI lo publica. Para verlo en Claude Code, activar `scripts/claude-statusline.mjs`
 - **Spaces** (pestañas superiores) por proyecto, con logo del agente activo
-- **Launcher "What should we build in X?"**: carpeta + rama, agente (Tab para cambiar), modelo y permisos (Ask first / Auto-edit / Full access) → lanza `claude` / `codex` / `gemini` con el prompt
+- **Launcher "What should we build in X?"** (pantalla de inicio): carpeta + rama, agente (Tab para cambiar), modelo y permisos (Ask first / Auto-edit / Full access) → lanza `claude` / `codex` / `gemini` con el prompt
 - **Paneles**: split a la derecha o abajo, divisores arrastrables, maximizar, y **arrastrar un panel por su cabecera** para moverlo a otro borde o intercambiarlo
 - **Prompt por bloques** (integración de shell para PowerShell, CMD, bash, zsh y fish): `📁 ~/ruta  ⎇ rama  ±N +N −N`, comando en la línea siguiente y separador entre bloques. Desactivable con `TERMINAL_NO_INTEGRATION=1`
 - Botones de ventana según el sistema: nativos a la izquierda en macOS, a la derecha en Windows y Linux, panel de archivos (`Ctrl+B`)

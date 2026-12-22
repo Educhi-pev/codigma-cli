@@ -125,6 +125,7 @@
       await wait(900);
       const st = window.__stores;
       if (q.has('agents')) {
+        await st.createSection();
         await st.splitPane('right');
         await st.splitPane('bottom');
         await wait(300);

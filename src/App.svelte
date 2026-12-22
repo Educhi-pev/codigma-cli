@@ -11,7 +11,7 @@
   import EditorPanel from './lib/components/EditorPanel.svelte';
   import ModuleMenu from './lib/components/ModuleMenu.svelte';
   import ShellPicker from './lib/components/ShellPicker.svelte';
-  import { shellPicker, lastShell } from './lib/shellPicker.ts';
+  import { shellPicker } from './lib/shellPicker.ts';
   import { openFiles, closeFiles } from './lib/editor.ts';
   import {
     sections,
@@ -23,7 +23,6 @@
     initShells,
     loadHome,
     loadAiProviders,
-    createSection,
     newTerminal,
     newSplit,
     cycleSection,
@@ -53,7 +52,7 @@
           bootError = 'No shell was found on this system.';
           return;
         }
-        await createSection({ shellId: lastShell() });
+        showLauncher.set(true);
       } catch (e) {
         if (!disposed) bootError = 'Startup error: ' + String(e);
       }
