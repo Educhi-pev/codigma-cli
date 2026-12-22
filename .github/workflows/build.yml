@@ -71,6 +71,23 @@ jobs:
       - name: Build Tauri (DMG)
         run: npm run tauri build -- --bundles dmg
 
+      # Sin firma válida del paquete, macOS dice que la app descargada "está dañada"
+      - name: Probar el DMG (firma y arranque)
+        run: |
+          set -euo pipefail
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" target/release/bundle/dmg/*.dmg
+          cp -R "$RUNNER_TEMP/dmg/Codigma CLI.app" "$RUNNER_TEMP/"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          app="$RUNNER_TEMP/Codigma CLI.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1
+          echo "Gatekeeper (sin notarizar se espera 'rejected'):"
+          spctl --assess --type execute -vv "$app" 2>&1 || true
+          open -n "$app"
+          sleep 10
+          pgrep -fl "Codigma CLI.app/Contents/MacOS/"
+          pkill -f "Codigma CLI.app/Contents/MacOS/"
+
       - name: Subir artefacto
         uses: actions/upload-artifact@v4
         with:

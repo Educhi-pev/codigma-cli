@@ -40,13 +40,13 @@ Con **Smart App Control** activo, Windows puede bloquear la app sin ofrecer una 
 ### macOS (Apple Silicon, M1 o posterior)
 
 1. Descarga `Codigma-CLI_<versión>_macOS_AppleSilicon.dmg`, ábrelo y arrastra **Codigma CLI** a **Aplicaciones**.
-2. La app no está firmada por Apple. Si macOS dice que está dañada o que no puede verificarla, quita la marca de descarga desde Terminal:
+2. Ábrela. La app no está notarizada por Apple, así que macOS la bloqueará la primera vez: pulsa **Listo** y ve a **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**.
+
+   Si dice que está dañada (pasa con la 0.1.1 y anteriores) o no aparece ese botón, quita la marca de descarga desde Terminal y vuelve a abrirla:
 
    ```bash
    xattr -dr com.apple.quarantine "/Applications/Codigma CLI.app"
    ```
-
-3. Ábrela desde Aplicaciones.
 
 Con [GitHub CLI](https://cli.github.com) también se puede descargar desde la terminal:
 
