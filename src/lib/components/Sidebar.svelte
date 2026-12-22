@@ -24,6 +24,7 @@
   import { ICONS, SPINNER } from '../icons.ts';
   import { formatElapsed } from '../domain/agentTitle.ts';
   import { openModuleMenu } from '../menu.ts';
+  import BrandLogo from './BrandLogo.svelte';
   import WindowControls, { IS_MAC } from './WindowControls.svelte';
   import UsageCard from './UsageCard.svelte';
 
@@ -191,6 +192,7 @@
 <aside class="sidebar">
   <div class="titlebar" data-tauri-drag-region>
     <WindowControls />
+    <BrandLogo />
     <button class="icon-btn" title={`Hide sidebar (${MOD}+Shift+S)`} onclick={toggleSidebar}>
       <span class="ico">{@html ICONS.sidebar}</span>
     </button>

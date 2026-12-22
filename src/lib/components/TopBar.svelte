@@ -19,6 +19,7 @@
   import { AI_LOGOS } from '../ai-logos.js';
   import { ICONS } from '../icons.ts';
   import { openModuleMenu } from '../menu.ts';
+  import BrandLogo from './BrandLogo.svelte';
   import WindowControls, { IS_MAC } from './WindowControls.svelte';
 
   const MOD = IS_MAC ? '⌘' : 'Ctrl';
@@ -41,6 +42,7 @@
   {#if !$sidebarOpen}
     <div class="lead" data-tauri-drag-region>
       <WindowControls />
+      <BrandLogo />
       <button class="icon-btn" title={`Show sidebar (${MOD}+Shift+S)`} onclick={toggleSidebar}>
         <span class="ico">{@html ICONS.sidebar}</span>
       </button>
