@@ -1,11 +1,19 @@
 <script module>
-  export const IS_MAC = typeof navigator !== 'undefined' && /Mac/i.test(navigator.userAgent);
+  const UA = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  export const IS_MAC = /Mac/i.test(UA);
+  export const IS_WIN = /Windows/i.test(UA);
 </script>
 
 <script>
+  import { onMount } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
 
-  // En macOS los semáforos son los nativos (titleBarStyle: Overlay): solo se reserva el espacio.
+  // macOS: botones nativos a la izquierda (titleBarStyle: Overlay), solo se reserva el espacio.
+  // Windows y Linux: a la derecha, en el orden minimizar, maximizar, cerrar.
+  let { side } = $props();
+
+  let maximized = $state(false);
+
   const win = (() => {
     try {
       return getCurrentWindow();
@@ -17,78 +25,109 @@
   const act = (fn) => () => {
     if (win) fn(win).catch(() => {});
   };
+
+  onMount(() => {
+    if (IS_MAC || side !== 'right' || !win) return;
+    let off;
+    let disposed = false;
+    const sync = () =>
+      win
+        .isMaximized()
+        .then((v) => (maximized = Boolean(v)))
+        .catch(() => {});
+    sync();
+    win
+      .onResized(sync)
+      .then((f) => (disposed ? f() : (off = f)))
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      off?.();
+    };
+  });
 </script>
 
-{#if IS_MAC}
-  <div class="lights native" data-tauri-drag-region></div>
-{:else}
-  <div class="lights" role="group" aria-label="Controles de ventana">
-    <button class="l close" title="Cerrar" aria-label="Cerrar" onclick={act((w) => w.close())}>
-      <svg viewBox="0 0 12 12"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5" /></svg>
+{#if IS_MAC && side === 'left'}
+  <div class="native" data-tauri-drag-region></div>
+{:else if !IS_MAC && side === 'right'}
+  <div class="controls" class:linux={!IS_WIN} role="group" aria-label="Window controls">
+    <button title="Minimize" aria-label="Minimize" onclick={act((w) => w.minimize())}>
+      <svg viewBox="0 0 10 10"><path d="M0 5.5h10" /></svg>
     </button>
-    <button class="l min" title="Minimizar" aria-label="Minimizar" onclick={act((w) => w.minimize())}>
-      <svg viewBox="0 0 12 12"><path d="M3 6h6" /></svg>
+    <button
+      title={maximized ? 'Restore' : 'Maximize'}
+      aria-label={maximized ? 'Restore' : 'Maximize'}
+      onclick={act((w) => w.toggleMaximize())}
+    >
+      {#if maximized}
+        <svg viewBox="0 0 10 10"><path d="M.5 2.5h7v7h-7zM2.5 2.5v-2h7v7h-2" /></svg>
+      {:else}
+        <svg viewBox="0 0 10 10"><path d="M.5.5h9v9h-9z" /></svg>
+      {/if}
     </button>
-    <button class="l max" title="Maximizar" aria-label="Maximizar" onclick={act((w) => w.toggleMaximize())}>
-      <svg viewBox="0 0 12 12"><path class="tri" d="M3.5 3.5h4l-4 4zM8.5 8.5h-4l4-4z" /></svg>
+    <button class="close" title="Close" aria-label="Close" onclick={act((w) => w.close())}>
+      <svg viewBox="0 0 10 10"><path d="M.5.5l9 9M9.5.5l-9 9" /></svg>
     </button>
   </div>
 {/if}
 
 <style>
-  .lights {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  .native {
+    width: 62px;
     height: 100%;
     flex-shrink: 0;
   }
 
-  .lights.native {
-    width: 62px;
+  .controls {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    flex-shrink: 0;
   }
 
-  .l {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
+  button {
+    width: 46px;
+    height: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0;
+    color: var(--text);
   }
 
-  .l svg {
-    width: 8px;
-    height: 8px;
-    stroke: rgba(0, 0, 0, 0.6);
-    stroke-width: 1.3;
+  button:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  button.close:hover {
+    background: #c42b1c;
+    color: #fff;
+  }
+
+  svg {
+    width: 10px;
+    height: 10px;
     fill: none;
-    opacity: 0;
+    stroke: currentColor;
+    stroke-width: 1;
   }
 
-  .l svg .tri {
-    fill: rgba(0, 0, 0, 0.6);
-    stroke: none;
+  .linux {
+    gap: 8px;
+    padding: 0 10px;
   }
 
-  .lights:hover .l svg {
-    opacity: 1;
+  .linux button {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--bg-active);
   }
 
-  .close {
-    background: #ff5f57;
+  .linux button:hover {
+    background: var(--line-3);
   }
 
-  .min {
-    background: #febc2e;
-  }
-
-  .max {
-    background: #28c840;
-  }
-
-  .lights:not(:hover) .l {
-    filter: saturate(0.9);
+  .linux button.close:hover {
+    background: #c42b1c;
   }
 </style>

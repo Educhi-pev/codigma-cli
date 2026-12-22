@@ -24,6 +24,7 @@ import type { TokenUsage } from './domain/usage.ts';
 import { cleanName, nextColor, type WorkModule } from './domain/modules.ts';
 import { disposeTerm, focusTerm } from './termManager.js';
 import { AI_LOGOS } from './ai-logos.js';
+import { pickShell } from './shellPicker.ts';
 
 // ───────────────────────────── tipos ─────────────────────────────
 
@@ -427,6 +428,24 @@ function resolveShell(shellId?: string): Shell | undefined {
   return list.find((s) => s.id === shellId) ?? list[0];
 }
 
+/** En Windows pregunta CMD o PowerShell; en el resto abre el shell del usuario. */
+async function chooseShell(): Promise<string | null | undefined> {
+  const list = get(shells);
+  if (list.length < 2 || !/Windows/i.test(navigator.userAgent)) return undefined;
+  return pickShell(list);
+}
+
+/** Terminal nueva pedida por el usuario: pregunta el shell antes de abrirla. */
+export async function newTerminal(opts: SpawnOpts = {}): Promise<void> {
+  const shellId = await chooseShell();
+  if (shellId !== null) await createSection({ ...opts, shellId });
+}
+
+export async function newSplit(zone: Zone = 'right'): Promise<void> {
+  const shellId = await chooseShell();
+  if (shellId !== null) await splitPane(zone, { shellId });
+}
+
 /** Crea un nuevo space (pestaña) con una sesión. */
 export async function createSection(opts: SpawnOpts = {}): Promise<void> {
   const shell = resolveShell(opts.shellId);
@@ -788,7 +807,7 @@ export function assignModule(sectionId: string, moduleId: string | null): void {
 }
 
 export async function openTerminalIn(mod: WorkModule): Promise<void> {
-  await createSection({ cwd: mod.cwd, moduleId: mod.id });
+  await newTerminal({ cwd: mod.cwd, moduleId: mod.id });
 }
 
 /** Panel de archivos → terminal: inyecta cd en la sesión activa. */

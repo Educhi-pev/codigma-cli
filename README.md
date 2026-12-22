@@ -15,7 +15,7 @@ Terminal moderna multiplataforma (Windows + macOS), estilo Warp pero ligera (~5�
 - **Launcher "What should we build in X?"**: carpeta + rama, agente (Tab para cambiar), modelo y permisos (Ask first / Auto-edit / Full access) → lanza `claude` / `codex` / `gemini` con el prompt
 - **Paneles**: split a la derecha o abajo, divisores arrastrables, maximizar, y **arrastrar un panel por su cabecera** para moverlo a otro borde o intercambiarlo
 - **Prompt por bloques** (integración de shell para PowerShell, CMD, bash, zsh y fish): `📁 ~/ruta  ⎇ rama  ±N +N −N`, comando en la línea siguiente y separador entre bloques. Desactivable con `TERMINAL_NO_INTEGRATION=1`
-- Ventana sin bordes con semáforos (nativos en macOS), panel de archivos (`Ctrl+B`)
+- Botones de ventana según el sistema: nativos a la izquierda en macOS, a la derecha en Windows y Linux, panel de archivos (`Ctrl+B`)
 
 - **Módulos de trabajo**: agrupan en el sidebar los agentes y terminales de un mismo proyecto o tarea, con nombre y color. Se crean con el ícono de capas; clic derecho en una pestaña o agente para moverlo. Lo que abras desde un módulo se queda en él
 - **Avisos del sistema** cuando un agente termina y no lo estás mirando; en Windows, clic en el aviso para ir a la sesión. Se apagan con la campana
@@ -40,7 +40,7 @@ npm run icons      # regenerar íconos desde scripts/icon.png
 
 | Atajo | Acción |
 |---|---|
-| `Ctrl/⌘+Shift+T` | Nueva pestaña con terminal |
+| `Ctrl/⌘+Shift+T` | Nueva pestaña con terminal (en Windows pregunta CMD o PowerShell) |
 | `Ctrl/⌘+Shift+N` | Nueva sesión de agente (launcher) |
 | `Ctrl/⌘+Shift+D` | Split a la derecha |
 | `Ctrl/⌘+Shift+E` | Split abajo |

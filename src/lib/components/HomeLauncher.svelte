@@ -10,7 +10,7 @@
     sections,
     showLauncher,
     fetchGit,
-    createSection,
+    newTerminal,
     launchAgent,
   } from '../stores.js';
   import { AI_LOGOS } from '../ai-logos.js';
@@ -103,7 +103,7 @@
         <span class="mod" title="Opens in this module"><i style:background={mod.color}></i>{mod.name}</span>
       {/if}
       <span class="grow"></span>
-      <button class="open-term" onclick={() => createSection({ cwd: dir })}>
+      <button class="open-term" onclick={() => newTerminal({ cwd: dir })}>
         <span class="ico">{@html ICONS.terminal}</span>
         Open terminal
       </button>

@@ -8,6 +8,8 @@
   import HomeLauncher from './lib/components/HomeLauncher.svelte';
   import ToolsPanel from './lib/components/ToolsPanel.svelte';
   import ModuleMenu from './lib/components/ModuleMenu.svelte';
+  import ShellPicker from './lib/components/ShellPicker.svelte';
+  import { shellPicker, lastShell } from './lib/shellPicker.ts';
   import {
     sections,
     activeSectionId,
@@ -19,7 +21,8 @@
     loadHome,
     loadAiProviders,
     createSection,
-    splitPane,
+    newTerminal,
+    newSplit,
     cycleSection,
     handlePtyExit,
     toggleTools,
@@ -47,7 +50,7 @@
           bootError = 'No shell was found on this system.';
           return;
         }
-        await createSection();
+        await createSection({ shellId: lastShell() });
       } catch (e) {
         if (!disposed) bootError = 'Startup error: ' + String(e);
       }
@@ -76,6 +79,7 @@
     };
 
     const onKey = (e) => {
+      if (get(shellPicker)) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       const stop = () => {
@@ -84,16 +88,16 @@
       };
       if (k === 't' && ((mod && e.shiftKey) || (e.metaKey && !e.shiftKey))) {
         stop();
-        createSection();
+        newTerminal();
       } else if (mod && e.shiftKey && k === 'n') {
         stop();
         openLauncher();
       } else if (mod && e.shiftKey && k === 'd') {
         stop();
-        splitPane('right');
+        newSplit('right');
       } else if (mod && e.shiftKey && k === 'e') {
         stop();
-        splitPane('bottom');
+        newSplit('bottom');
       } else if (mod && e.shiftKey && k === 's') {
         stop();
         toggleSidebar();
@@ -151,6 +155,7 @@
   </div>
 
   <ModuleMenu />
+  <ShellPicker />
 </div>
 
 <style>

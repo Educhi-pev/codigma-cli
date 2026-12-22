@@ -8,10 +8,10 @@
     aiBySession,
     now,
     cliOf,
-    createSection,
+    newTerminal,
     setActiveSection,
     closeSection,
-    splitPane,
+    newSplit,
     toggleTools,
     toggleSidebar,
     modules,
@@ -41,7 +41,7 @@
 <header class="tabbar" data-tauri-drag-region>
   {#if !$sidebarOpen}
     <div class="lead" data-tauri-drag-region>
-      <WindowControls />
+      <WindowControls side="left" />
       <BrandLogo />
       <button class="icon-btn" title={`Show sidebar (${MOD}+Shift+S)`} onclick={toggleSidebar}>
         <span class="ico">{@html ICONS.sidebar}</span>
@@ -94,22 +94,23 @@
       </div>
     {/if}
 
-    <button class="icon-btn add" title={`New terminal (${IS_MAC ? '⌘T' : 'Ctrl+Shift+T'})`} onclick={() => createSection()}>
+    <button class="icon-btn add" title={`New terminal (${IS_MAC ? '⌘T' : 'Ctrl+Shift+T'})`} onclick={() => newTerminal()}>
       <span class="ico">{@html ICONS.plus}</span>
     </button>
   </div>
 
   <div class="right">
-    <button class="icon-btn" title={`Split right (${MOD}+Shift+D)`} onclick={() => splitPane('right')}>
+    <button class="icon-btn" title={`Split right (${MOD}+Shift+D)`} onclick={() => newSplit('right')}>
       <span class="ico">{@html ICONS.splitRight}</span>
     </button>
-    <button class="icon-btn" title={`Split down (${MOD}+Shift+E)`} onclick={() => splitPane('bottom')}>
+    <button class="icon-btn" title={`Split down (${MOD}+Shift+E)`} onclick={() => newSplit('bottom')}>
       <span class="ico">{@html ICONS.splitDown}</span>
     </button>
     <button class="icon-btn" class:on={$toolsOpen} title={`Files (${MOD}+B)`} onclick={toggleTools}>
       <span class="ico">{@html ICONS.files}</span>
     </button>
   </div>
+  <WindowControls side="right" />
 </header>
 
 <style>
@@ -119,7 +120,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 10px 0 6px;
+    padding: 0 0 0 6px;
     min-width: 0;
   }
 
@@ -249,6 +250,7 @@
   }
 
   .right {
+    margin-right: 6px;
     display: flex;
     align-items: center;
     gap: 2px;

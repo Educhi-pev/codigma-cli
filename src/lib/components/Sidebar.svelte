@@ -191,7 +191,7 @@
 
 <aside class="sidebar">
   <div class="titlebar" data-tauri-drag-region>
-    <WindowControls />
+    <WindowControls side="left" />
     <button class="icon-btn" title={`Hide sidebar (${MOD}+Shift+S)`} onclick={toggleSidebar}>
       <span class="ico">{@html ICONS.sidebar}</span>
     </button>

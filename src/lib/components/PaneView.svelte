@@ -1,6 +1,6 @@
 <script>
   import TerminalView from './TerminalView.svelte';
-  import { aiBySession, cwdHome, now, cliOf, setActiveSession, closeSession, toggleMaximizePane, splitPane } from '../stores.js';
+  import { aiBySession, cwdHome, now, cliOf, setActiveSession, closeSession, toggleMaximizePane, newSplit } from '../stores.js';
   import { AI_LOGOS } from '../ai-logos.js';
   import { ICONS } from '../icons.ts';
   import { displayPath } from '../domain/path.ts';
@@ -53,7 +53,7 @@
         onpointerdown={(e) => e.stopPropagation()}
         onclick={() => {
           setActiveSession(section.id, session.id);
-          splitPane('right');
+          newSplit('right');
         }}
       >
         <span class="ico">{@html ICONS.splitRight}</span>
