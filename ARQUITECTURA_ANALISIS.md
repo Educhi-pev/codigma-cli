@@ -145,7 +145,7 @@ terminal/
 ├── ARQUITECTURA_ANALISIS.md    ← este documento
 ├── index.html · vite.config.js · tsconfig.json
 ├── scripts/
-│   ├── gen-icon.mjs            Generador de ícono
+│   ├── icon.png                Ícono fuente
 │   └── cargo-check-sac.ps1     Workaround Smart App Control
 ├── src/                        Frontend Svelte 5
 │   ├── App.svelte              Layout + atajos + header con git

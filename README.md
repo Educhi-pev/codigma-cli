@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="Codigma" width="280"></p>
+
 # Codigma CLI
 
 Terminal moderna multiplataforma (Windows + macOS), estilo Warp pero ligera (~5–15MB de instalador).
@@ -72,7 +74,7 @@ src-tauri/               Backend Rust
 │   ├── shells.rs        Detección de shells instalados
 │   ├── integration.rs   Prompt por bloques (OSC 7 / 633) por shell
 │   └── ai.rs            Watcher de CLIs de AI activas (evento `ai-status`)
-scripts/gen-icon.mjs     Generador del ícono de la app
+scripts/icon.png         Ícono fuente de la app (`npm run icons`)
 scripts/cargo-check-sac.ps1  Reintenta cargo borrando build scripts bloqueados por SAC
 ```
 

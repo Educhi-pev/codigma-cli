@@ -15,6 +15,7 @@
   } from '../stores.js';
   import { AI_LOGOS } from '../ai-logos.js';
   import { ICONS } from '../icons.ts';
+  import logo from '../../assets/logo.png';
   import { AGENT_SPECS, PERMISSION_LABELS } from '../domain/agents.ts';
   import { basename, displayPath } from '../domain/path.ts';
 
@@ -89,6 +90,7 @@
 
 <div class="launcher">
   <div class="col">
+    <div class="brand"><img src={logo} alt="" />Codigma CLI</div>
     <div class="ctx">
       <button class="dir" onclick={() => (menu = menu === 'dir' ? null : 'dir')}>
         <span class="ico">{@html ICONS.folder}</span>
@@ -254,6 +256,21 @@
     gap: 22px;
     position: relative;
     z-index: 2;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .brand img {
+    width: 40px;
+    height: 40px;
   }
 
   .ctx {
