@@ -132,6 +132,13 @@ __tm_git() {
   fi
 }
 __tm_precmd() {
+  # Powerlevel10k ya dibuja ruta y rama, y cierra su instant prompt dentro del primer
+  # PROMPT: si se borra, se traga la salida y muestra errores. Aquí solo va el cwd, a la
+  # tty porque stdout sigue redirigido durante el instant prompt.
+  if (( ${+functions[p10k]} )); then
+    printf '\033]7;file://%s%s\007' "$HOST" "${PWD// /%20}" > "$TTY"
+    return
+  fi
   local pre=''
   [[ -z $__tm_first ]] && pre=$'\n'
   unset __tm_first
