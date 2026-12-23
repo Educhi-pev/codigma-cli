@@ -1,6 +1,6 @@
 [package]
 name = "terminal-app"
-version = "0.1.3"
+version = "0.1.4"
 description = "Codigma CLI: terminal moderna multiplataforma (Win/macOS)"
 edition = "2021"
 license = "MIT"
