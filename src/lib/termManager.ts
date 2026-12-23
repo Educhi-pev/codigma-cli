@@ -29,7 +29,10 @@ let wired = false;
 const OSC_BLOCK = String.fromCharCode(27) + ']633;A';
 
 export const TERM_FONT =
-  "'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'Courier New', monospace";
+  "'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'Courier New', " +
+  // Solo para los íconos (Powerlevel10k, Starship, eza…) que no traen las anteriores
+  "'MesloLGS Nerd Font Mono', 'MesloLGS NF', 'JetBrainsMono Nerd Font Mono', 'CaskaydiaMono Nerd Font Mono', " +
+  "'FiraCode Nerd Font Mono', 'Hack Nerd Font Mono', 'Symbols Nerd Font Mono', monospace";
 
 const theme = {
   background: '#000000',
