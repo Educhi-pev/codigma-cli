@@ -146,7 +146,7 @@ scripts/cargo-check-sac.ps1  Reintenta cargo borrando build scripts bloqueados p
 - [x] Lanzador rápido de CLIs en el pie del sidebar (claude, codex, gemini, opencode, aider)
 - [x] Estado por sesión estilo Waiting/Working con chip animado (chip "Working" cuando hay CLI AI activa)
 - [x] Buscador/filtros de sesiones en el sidebar (All / Waiting / Working)
-- [x] Header por panel: ruta, branch git y stats de diff `±N +N −N` (comando Rust `git_info`, poll 3 s)
+- [x] Ruta, rama de git y stats de diff `±N +N −N` en el prompt (los calcula la integración de shell); la rama del launcher usa el comando Rust `git_info`
 - [x] Agrupar sesiones por proyecto/carpeta en el sidebar (campo `Section.project`, renombra el tab al hacer `cd`)
 - [x] Banner de la CLI al iniciar sesión (logo, `user@host`, SO, shell y cwd — comando `sys_info`)
 - [x] Iconos de acción en TopBar (nueva sesión, tools, estadísticas, ajustes)
