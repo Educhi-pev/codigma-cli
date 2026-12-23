@@ -51,7 +51,6 @@ export type Session = {
   exited: boolean;
   startedAt: number;
   cwd: string;
-  git: GitInfo;
   /** último comando tecleado en el shell (vacío si no se conoce) */
   command: string;
   /** último encargo escrito al agente */
@@ -197,8 +196,6 @@ export const activeSession = derived(activeSection, ($sec) =>
 /** Directorio activo (ToolsPanel y launcher). */
 export const cwd = derived([activeSession, cwdHome], ([$sess, $home]) => $sess?.cwd || $home || '');
 
-export const gitInfo = derived(activeSession, ($sess) => $sess?.git ?? EMPTY_GIT);
-
 /** CLI de agente en una sesión: detectada por el watcher, o recién lanzada (mientras arranca). */
 export function cliOf(session: Session, ai: Record<string, string>, at: number): string | null {
   const detected = ai[session.id];
@@ -334,7 +331,6 @@ export function setSessionCwd(sessionId: string, nextCwd: string): void {
     })
   );
   rememberDir(nextCwd);
-  void refreshSessionGit(sessionId, nextCwd);
 }
 
 export function rememberDir(dir: string): void {
@@ -348,17 +344,6 @@ export async function fetchGit(path: string): Promise<GitInfo> {
   } catch {
     return EMPTY_GIT;
   }
-}
-
-export async function refreshSessionGit(sessionId: string, path: string): Promise<void> {
-  if (!path) return;
-  const info = await fetchGit(path);
-  updateSession(sessionId, (s) => (s.cwd === path ? { ...s, git: info } : s));
-}
-
-export async function refreshActiveGit(): Promise<void> {
-  const sess = get(activeSession);
-  if (sess?.cwd) await refreshSessionGit(sess.id, sess.cwd);
 }
 
 // ───────────────────────────── sesiones ─────────────────────────────
@@ -389,7 +374,6 @@ async function spawn(shellId: string, dir: string, opts: SpawnOpts): Promise<Ses
     exited: false,
     startedAt: Date.now(),
     cwd: dir,
-    git: EMPTY_GIT,
     command: '',
     task: '',
   };
@@ -478,7 +462,6 @@ export async function createSection(opts: SpawnOpts = {}): Promise<void> {
     activeSectionId.set(section.id);
     showLauncher.set(false);
     rememberDir(dir);
-    void refreshSessionGit(session.id, dir);
   } catch (e) {
     console.error('create_section failed:', e);
   }
@@ -496,7 +479,6 @@ export async function splitPane(zone: Zone = 'right', opts: SpawnOpts = {}): Pro
   const dir = opts.cwd || from?.cwd || get(cwdHome);
   try {
     const session = await spawn(opts.shellId ?? sec.shellId, dir, opts);
-    if (from) session.git = from.git;
     updateSection(sec.id, (s) => ({
       ...s,
       sessions: [...s.sessions, session],

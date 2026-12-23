@@ -19,7 +19,6 @@
     sidebarOpen,
     showLauncher,
     aiBySession,
-    refreshActiveGit,
     initShells,
     loadHome,
     loadAiProviders,
@@ -59,7 +58,6 @@
     })();
 
     const clock = setInterval(tick, 1000);
-    const gitTimer = setInterval(() => refreshActiveGit(), 4000);
 
     listen('pty-exit', (ev) => handlePtyExit(ev.payload))
       .then((f) => unlisteners.push(f))
@@ -141,7 +139,6 @@
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('focus', windowFocused);
       clearInterval(clock);
-      clearInterval(gitTimer);
       unlisteners.forEach((f) => f());
     };
   });

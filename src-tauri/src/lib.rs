@@ -82,13 +82,16 @@ fn get_home() -> String {
 }
 
 fn git_output(path: &str, args: &[&str]) -> Option<String> {
-    let out = std::process::Command::new("git")
-        .arg("--no-optional-locks")
-        .arg("-C")
-        .arg(path)
-        .args(args)
-        .output()
-        .ok()?;
+    let mut cmd = std::process::Command::new("git");
+    cmd.arg("--no-optional-locks").arg("-C").arg(path).args(args);
+    // sin esto Windows abre una consola por cada llamada, que parpadea y roba el foco
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let out = cmd.output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -96,7 +99,8 @@ fn git_output(path: &str, args: &[&str]) -> Option<String> {
 }
 
 /// Estado git del directorio: rama, ahead/behind y stats de diff (±N +N −N).
-#[tauri::command]
+// async: git no debe bloquear el hilo de la interfaz
+#[tauri::command(async)]
 fn git_info(path: String) -> GitInfo {
     let mut info = GitInfo {
         repo: false,
