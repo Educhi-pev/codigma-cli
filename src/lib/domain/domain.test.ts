@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import { basename, displayPath, parentDir, parseOsc7Path, pathTrail, resolveCdPath } from './path.ts';
 import { docKind, resolveDocPath, slugify } from './docs.ts';
@@ -15,12 +16,25 @@ import {
   resizeAt,
   computeLayout,
   dropZone,
+  neighbor,
   type LayoutNode,
 } from './layout.ts';
-import { AGENT_SPECS, buildCommand, quoteArg, shellFamily, titleFromPrompt } from './agents.ts';
+import { AGENT_SPECS, PERMISSION_LABELS, buildCommand, quoteArg, shellFamily, titleFromPrompt } from './agents.ts';
 import { extendSpan, isRealWork } from './activity.ts';
 import { cleanName, MODULE_COLORS, nextColor, stripInputEscapes, type WorkModule } from './modules.ts';
 import { formatPaths, pickPaste } from './paste.ts';
+import {
+  ACTIONS,
+  activeBindings,
+  assign,
+  formatCombo,
+  matchShortcut,
+  presetBindings,
+  recordCombo,
+  type PresetId,
+} from './shortcuts.ts';
+import { backendError, detectLang, EDITOR_ES, ES, translate } from './i18n.ts';
+import { parseWorkspace, relabel, restoreLayout, resumeCommand, type SavedPane, type SavedSpace } from './workspace.ts';
 
 describe('path domain helpers', () => {
   it('extracts basename for Windows and Unix paths', () => {
@@ -254,8 +268,8 @@ describe('token usage', () => {
     const l = { label: '5h', used: 23.4, resetsAt: 1000 };
     assert.equal(percentLeft(l, 500_000), 77);
     assert.equal(percentLeft(l, 1_000_000), 100);
-    assert.equal(formatReset(1000, 1_000_000), 'reset');
-    assert.equal(formatReset(9000, 0), 'resets in 2h 30m');
+    assert.equal(formatReset(1000, 1_000_000, (t, v) => translate('en', t, v)), 'reset');
+    assert.equal(formatReset(9000, 0, (t, v) => translate('en', t, v)), 'resets in 2h 30m');
   });
 });
 
@@ -298,5 +312,199 @@ describe('files panel and editor', () => {
     assert.equal(resolveDocPath(doc, '//host/x.png'), 'C:\\p\\docs\\host\\x.png');
     for (const u of ['https://a.b/c.png', '#titulo', 'data:image/png;base64,x', '']) assert.equal(resolveDocPath(doc, u), null);
     assert.equal(slugify('Cómo usar: v2'), 'cómo-usar-v2');
+  });
+});
+
+/** Pulsación; `mods` usa c, a, s y m (cmd). */
+const press = (key: string, code: string, mods = '') => ({
+  key,
+  code,
+  ctrlKey: mods.includes('c'),
+  altKey: mods.includes('a'),
+  shiftKey: mods.includes('s'),
+  metaKey: mods.includes('m'),
+});
+
+describe('shortcuts', () => {
+  const ghosttyMac = presetBindings('ghostty', true);
+  const kittyMac = presetBindings('kitty', true);
+  const action = (e: ReturnType<typeof press>, b = ghosttyMac) => matchShortcut(e, b)?.action ?? null;
+
+  it('no preset uses a combination twice', () => {
+    for (const id of ['codigma', 'ghostty', 'kitty'] as PresetId[]) {
+      for (const mac of [true, false]) {
+        const all = Object.values(presetBindings(id, mac)).flat();
+        assert.equal(new Set(all).size, all.length, `${id} mac=${mac}`);
+        // orden canónico de modificadores: si no, nunca coincidiría
+        for (const c of all) assert.match(c, /^(ctrl\+)?(alt\+)?(shift\+)?(cmd\+)?[^+]+$/);
+      }
+    }
+  });
+
+  it('keeps the shortcuts the app always had', () => {
+    const win = presetBindings('codigma', false);
+    assert.equal(action(press('T', 'KeyT', 'cs'), win), 'newTerminal');
+    assert.equal(action(press('D', 'KeyD', 'cs'), win), 'splitRight');
+    assert.equal(action(press('b', 'KeyB', 'c'), win), 'toggleFiles');
+    assert.equal(action(press('Tab', 'Tab', 'cs'), win), 'prevTab');
+    assert.equal(action(press('t', 'KeyT', 'c'), win), null);
+    assert.equal(action(press('t', 'KeyT', 'm'), presetBindings('codigma', true)), 'newTerminal');
+  });
+
+  it('tells Ghostty from Kitty', () => {
+    assert.equal(action(press('d', 'KeyD', 'm')), 'splitRight');
+    assert.equal(action(press('d', 'KeyD', 'sm')), 'splitDown');
+    assert.equal(action(press('w', 'KeyW', 'm')), 'closePane');
+    assert.equal(action(press('d', 'KeyD', 'sm'), kittyMac), 'closePane');
+    assert.equal(action(press('w', 'KeyW', 'm'), kittyMac), 'closeTab');
+    assert.deepEqual(matchShortcut(press('3', 'Digit3', 'm'), ghosttyMac), { action: 'goToTab', digit: 3 });
+    assert.deepEqual(matchShortcut(press('!', 'Digit1', 'cs'), kittyMac), { action: 'goToPane', digit: 1 });
+  });
+
+  it('survives Shift, Alt and non-US layouts', () => {
+    assert.equal(action(press('{', 'BracketLeft', 'sm')), 'prevTab');
+    assert.equal(action(press('*', 'BracketRight', 'sm')), 'nextTab'); // teclado español
+    assert.equal(action(press('∑', 'KeyW', 'am')), 'closeTab');
+    assert.equal(action(press('d', 'KeyH', 'm')), 'splitRight'); // Dvorak: manda la letra
+    assert.equal(action(press('h', 'KeyD', 'm')), null);
+    assert.equal(action(press('d', 'KeyD')), null);
+    assert.equal(action(press('Shift', 'ShiftLeft', 'sm')), null);
+  });
+
+  it('records and assigns custom shortcuts', () => {
+    assert.equal(recordCombo(press('Meta', 'MetaLeft', 'm'), 'splitRight', true), null);
+    assert.deepEqual(recordCombo(press('{', 'BracketLeft', 'sm'), 'splitRight', true), { combo: 'shift+cmd+[' });
+    assert.deepEqual(recordCombo(press('F5', 'F5'), 'splitRight', true), { combo: 'f5' });
+    assert.deepEqual(recordCombo(press('4', 'Digit4', 'c'), 'goToTab', true), { combo: 'ctrl+#' });
+    for (const bad of [press('a', 'KeyA'), press('c', 'KeyC', 'm'), press('A', 'KeyA', 's')]) {
+      assert.ok('error' in recordCombo(bad, 'splitRight', true)!);
+    }
+
+    const { bindings, stolen } = assign(ghosttyMac, 'toggleFiles', 'cmd+d');
+    assert.equal(stolen, 'splitRight');
+    assert.deepEqual([bindings.toggleFiles, bindings.splitRight], [['cmd+d'], []]);
+    assert.deepEqual(ghosttyMac.splitRight, ['cmd+d']); // el preset no se toca
+    assert.equal(assign(ghosttyMac, 'zoomPane', 'cmd+4').stolen, 'goToTab');
+    assert.equal(assign(ghosttyMac, 'zoomPane', null).stolen, null);
+    assert.equal(Object.keys(bindings).length, ACTIONS.length);
+  });
+
+  it('formats and falls back safely', () => {
+    assert.equal(formatCombo('shift+cmd+d', true), '⇧⌘D');
+    assert.equal(formatCombo('ctrl+shift+right', false), 'Ctrl+Shift+→');
+    assert.equal(formatCombo('cmd++', true), '⌘+');
+    assert.equal(formatCombo('alt+#', false), 'Alt+1–9');
+    assert.equal(activeBindings({ mode: 'nope' as PresetId, custom: null }, true), presetBindings('codigma', true));
+    assert.equal(activeBindings({ mode: 'custom', custom: null }, true), presetBindings('codigma', true));
+  });
+});
+
+describe('saved workspace', () => {
+  const pane = (id: string, more: Partial<SavedPane> = {}): SavedPane => ({
+    id,
+    cwd: '/p',
+    title: '',
+    titled: false,
+    task: '',
+    agent: null,
+    resume: null,
+    ...more,
+  });
+  const layout = insertBeside(insertBeside(leaf('a'), 'a', 'b', 'right'), 'b', 'c', 'bottom');
+  const space: SavedSpace = {
+    id: 's',
+    shellId: 'zsh',
+    project: 'p',
+    moduleId: null,
+    layout,
+    activeSessionId: 'b',
+    maximizedSessionId: null,
+    panes: [pane('a'), pane('b'), pane('c')],
+  };
+
+  it('reopening gives the same layout with new sessions', () => {
+    const ids = new Map([['a', '1'], ['b', '2'], ['c', '3']]);
+    const back = new Map([...ids].map(([k, v]) => [v, k]));
+    const next = restoreLayout(space, ids);
+    assert.deepEqual(leafIds(next), ['1', '2', '3']);
+    assert.deepEqual(relabel(next, back), layout);
+    // guardar y leer no cambia nada, las veces que haga falta
+    const saved = { spaces: [space], active: 's' };
+    assert.deepEqual(parseWorkspace(JSON.parse(JSON.stringify(saved))), saved);
+  });
+
+  it('never loses a pane nor trusts damaged data', () => {
+    const ids = new Map([['a', '1'], ['b', '2']]);
+    assert.deepEqual(leafIds(restoreLayout({ ...space, layout: null }, ids)).sort(), ['1', '2']);
+    assert.deepEqual(leafIds(restoreLayout({ ...space, layout: leaf('b') }, ids)).sort(), ['1', '2']);
+    for (const bad of [null, 'x', 3, {}, { spaces: 'x' }, { spaces: [null, {}, { id: 'a', panes: [] }] }]) {
+      assert.deepEqual(parseWorkspace(bad).spaces, []);
+    }
+    assert.equal(parseWorkspace({ spaces: [space, space] }).spaces.length, 1);
+  });
+
+  it('takes each agent back to its own conversation', () => {
+    const id = '1a203968-904e-4c61-a94c-79d50f2a7adf';
+    const run = (p: Partial<SavedPane>, taken = new Set<string>()) => resumeCommand(pane('x', p), taken);
+    assert.equal(run({}), null);
+    assert.equal(run({ agent: 'claude', resume: id }), `claude --resume ${id}`);
+    assert.equal(run({ agent: 'claude', resume: '$(rm -rf ~)', task: 'hola' }), 'claude --continue');
+    assert.equal(run({ agent: 'x; rm -rf ~', task: 'hola' }), null);
+    assert.equal(run({ agent: 'codex' }), 'codex'); // sin encargo no hay nada que reanudar
+    const taken = new Set<string>();
+    assert.equal(run({ agent: 'codex', task: 'hola' }, taken), 'codex resume --last');
+    assert.equal(run({ agent: 'codex', task: 'hola' }, taken), 'codex resume');
+    assert.equal(run({ agent: 'codex', task: 'hola', cwd: '/q' }, taken), 'codex resume --last');
+  });
+
+  it('finds the pane next to another', () => {
+    assert.equal(neighbor(layout, 'a', 'right'), 'b');
+    assert.equal(neighbor(layout, 'c', 'left'), 'a');
+    assert.equal(neighbor(layout, 'b', 'bottom'), 'c');
+    assert.equal(neighbor(layout, 'a', 'left'), null);
+    assert.equal(neighbor(layout, 'a', 'top'), null);
+  });
+});
+
+describe('interface language', () => {
+  it('every text shown has a Spanish version, and none is left over', () => {
+    const root = new URL('../../', import.meta.url);
+    const used = new Set<string>([
+      ...ACTIONS.flatMap((a) => [a.label, a.group]),
+      ...Object.values(PERMISSION_LABELS),
+      'Default model',
+      'Custom',
+    ]);
+    for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
+      if (!/\.(svelte|ts)$/.test(file) || file.endsWith('.test.ts')) continue;
+      const src = readFileSync(new URL(file.replaceAll('\\', '/'), root), 'utf8');
+      for (const m of src.matchAll(/(?:\$tr|\bsay)\((?:'([^']+)'|"([^"]+)")/g)) used.add(m[1] ?? m[2]);
+      for (const m of src.matchAll(/error: (?:mac \? )?'([^']+)'(?: : '([^']+)')?/g)) m.slice(1).forEach((k) => k && used.add(k));
+      // texto fijo en un atributo visible: se quedaría siempre en el mismo idioma
+      if (file.endsWith('.svelte')) {
+        assert.doesNotMatch(src, /\s(?:title|aria-label|placeholder|label)="[^"{]+"/, file);
+      }
+    }
+    const backend = ['Not a file', 'Too large to open here (maximum {n} MB)', 'Not UTF-8 text: editing it here could damage it', '{path} does not exist'];
+    backend.forEach((k) => used.add(k));
+    assert.deepEqual([...used].filter((k) => !(k in ES)), [], 'sin traducir');
+    assert.deepEqual(Object.keys(ES).filter((k) => !used.has(k)), [], 'sin usar');
+  });
+
+  it('keeps the same variables in both languages', () => {
+    const vars = (s: string) => [...s.matchAll(/\{\w+\}|\$/g)].map((m) => m[0]).sort();
+    for (const [en, es] of [...Object.entries(ES), ...Object.entries(EDITOR_ES)]) assert.deepEqual(vars(es), vars(en), en);
+  });
+
+  it('translates, detects the system language and recognizes backend errors', () => {
+    assert.equal(translate('es', '{time} ago', { time: '5m' }), 'hace 5m');
+    assert.equal(translate('en', '{time} ago', { time: '5m' }), '5m ago');
+    assert.equal(translate('es', 'constructor'), 'constructor');
+    assert.equal(detectLang(['es-419', 'en-US']), 'es');
+    assert.equal(detectLang(['fr-FR', 'en-GB']), 'en');
+    assert.equal(detectLang(['fr']), 'en');
+    const { text, vars } = backendError('Es demasiado grande para abrirlo aquí (máximo 5 MB)');
+    assert.equal(translate('en', text, vars), 'Too large to open here (maximum 5 MB)');
+    assert.equal(backendError('Permission denied (os error 13)').text, 'Permission denied (os error 13)');
   });
 });

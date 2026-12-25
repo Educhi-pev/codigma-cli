@@ -1,4 +1,6 @@
 <script>
+  import { tr } from '../i18n.ts';
+
   // Tirador para cambiar el ancho del panel que lo contiene. Doble clic: ancho original.
   let { width, side, min, max, initial, label } = $props();
 
@@ -44,7 +46,7 @@
   aria-valuemin={min}
   aria-valuemax={max}
   tabindex="0"
-  title="Arrastra para cambiar el ancho · doble clic para restablecer"
+  title={$tr('Drag to resize · double-click to reset')}
   onpointerdown={start}
   ondblclick={() => width.set(initial)}
   onkeydown={onKey}

@@ -202,3 +202,31 @@ export function dropZone(px: number, py: number): Zone {
   dists.sort((a, b) => a[1] - b[1]);
   return dists[0][1] < edge ? dists[0][0] : 'center';
 }
+
+/** Panel contiguo en esa dirección; si hay varios, el que más borde comparte. */
+export function neighbor(node: LayoutNode | null, id: string, zone: Exclude<Zone, 'center'>): string | null {
+  const { panes } = computeLayout(node);
+  const from = panes.find((p) => p.id === id)?.rect;
+  if (!from) return null;
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  const overlap = (a: number, al: number, b: number, bl: number) => Math.min(a + al, b + bl) - Math.max(a, b);
+  let best: string | null = null;
+  let most = 1e-6;
+  for (const { id: other, rect: r } of panes) {
+    const touches =
+      zone === 'left'
+        ? near(r.x + r.w, from.x)
+        : zone === 'right'
+          ? near(from.x + from.w, r.x)
+          : zone === 'top'
+            ? near(r.y + r.h, from.y)
+            : near(from.y + from.h, r.y);
+    if (!touches) continue;
+    const shared = zoneDir(zone) === 'row' ? overlap(from.y, from.h, r.y, r.h) : overlap(from.x, from.w, r.x, r.w);
+    if (shared > most) {
+      most = shared;
+      best = other;
+    }
+  }
+  return best;
+}

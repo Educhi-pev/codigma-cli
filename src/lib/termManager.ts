@@ -9,6 +9,7 @@ import { handleInputLine, markActivity, markEnter, markPrompt, setAgentTitle, se
 import { parseOsc7Path } from './domain/path.ts';
 import { stripInputEscapes } from './domain/modules.ts';
 import { ICONS } from './icons.ts';
+import { say } from './i18n.ts';
 import { enablePaste, wireFileDrop } from './paste.ts';
 
 type PtyData = { sessionId: string; data: string };
@@ -20,6 +21,9 @@ type Entry = {
   /** nodo raíz propio: se mueve entre contenedores sin recrear la terminal */
   host: HTMLDivElement;
   blocks: number;
+  /** solo mientras el panel se ve; sin él, xterm usa el renderer DOM (en pausa si está oculto) */
+  webgl?: WebglAddon;
+  releaseTimer?: ReturnType<typeof setTimeout>;
 };
 
 const terms = new Map<string, Entry>();
@@ -103,7 +107,7 @@ function wire(): void {
   listen<PtyExit>('pty-exit', (e) => {
     const entry = terms.get(e.payload.sessionId);
     if (!entry) return;
-    entry.term.write('\r\n\x1b[38;2;92;92;92m[process exited]\x1b[0m\r\n');
+    entry.term.write(`\r\n\x1b[38;2;92;92;92m[${say('process exited')}]\x1b[0m\r\n`);
   }).catch(() => {});
 }
 
@@ -155,14 +159,39 @@ function startBlock(entry: Entry): void {
  * filas cuando lineHeight > 1; WebGL los dibuja a celda completa (customGlyphs).
  * Si no hay WebGL o se pierde el contexto, xterm vuelve solo al renderer DOM.
  */
-function enableWebgl(term: Terminal): void {
+function enableWebgl(entry: Entry): void {
+  if (entry.webgl) return;
   try {
     const webgl = new WebglAddon();
-    webgl.onContextLoss(() => webgl.dispose());
-    term.loadAddon(webgl);
+    webgl.onContextLoss(() => releaseWebgl(entry));
+    entry.term.loadAddon(webgl);
+    entry.webgl = webgl;
   } catch (err) {
     console.warn('WebGL no disponible, se usa el renderer DOM', err);
   }
+}
+
+function releaseWebgl(entry: Entry): void {
+  const { webgl, host } = entry;
+  if (!webgl) return;
+  entry.webgl = undefined;
+  const canvases = [...host.querySelectorAll('canvas')];
+  webgl.dispose();
+  // El addon solo quita el canvas: sin esto el contexto sigue contando hasta que pase el GC
+  for (const c of canvases) c.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+}
+
+/**
+ * El navegador permite unos 16 contextos WebGL: si cada terminal guarda el suyo, con muchas
+ * abiertas alguna visible lo pierde. Por eso solo lo tienen los paneles que se ven.
+ */
+export function setTermVisible(sessionId: string, visible: boolean): void {
+  const entry = terms.get(sessionId);
+  if (!entry) return;
+  clearTimeout(entry.releaseTimer);
+  if (visible) enableWebgl(entry);
+  // con un respiro: al soltarlo, xterm ya está en pausa y el panel nuevo reutiliza los glifos
+  else if (entry.webgl) entry.releaseTimer = setTimeout(() => releaseWebgl(entry), 200);
 }
 
 function create(sessionId: string): Entry {
@@ -215,7 +244,6 @@ export function attachTerm(sessionId: string, container: HTMLElement): void {
   if (entry.host.parentElement !== container) container.appendChild(entry.host);
   if (fresh) {
     entry.term.open(entry.host);
-    enableWebgl(entry.term);
     const buf = pending.get(sessionId);
     if (buf) {
       pending.delete(sessionId);
@@ -244,6 +272,8 @@ export function disposeTerm(sessionId: string): void {
   pending.delete(sessionId);
   lineBuf.delete(sessionId);
   if (!entry) return;
+  clearTimeout(entry.releaseTimer);
+  releaseWebgl(entry);
   entry.term.dispose();
   entry.host.remove();
   terms.delete(sessionId);

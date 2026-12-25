@@ -3,7 +3,9 @@
   import { aiBySession, cwdHome, now, cliOf, setActiveSession, closeSession, toggleMaximizePane, newSplit } from '../stores.js';
   import { AI_LOGOS } from '../ai-logos.js';
   import { ICONS } from '../icons.ts';
+  import { openMenu } from '../menu.ts';
   import { displayPath } from '../domain/path.ts';
+  import { tr } from '../i18n.ts';
 
   let {
     section,
@@ -30,7 +32,13 @@
   onpointerdown={() => !active && setActiveSession(section.id, session.id)}
   aria-label={title}
 >
-  <header class="head" role="toolbar" tabindex="-1" onpointerdown={(e) => onheaderdown?.(e, session.id, title)}>
+  <header
+    class="head"
+    role="toolbar"
+    tabindex="-1"
+    onpointerdown={(e) => onheaderdown?.(e, session.id, title)}
+    oncontextmenu={(e) => openMenu(e, { kind: 'section', sectionId: section.id, sessionId: session.id })}
+  >
     {#if logo}
       <span class="h-logo">{@html logo.svg}</span>
     {:else}
@@ -40,16 +48,16 @@
 
     <span class="h-actions">
       <button
-        title={maximized ? 'Restore' : 'Maximize'}
-        aria-label={maximized ? 'Restore' : 'Maximize'}
+        title={maximized ? $tr('Restore') : $tr('Maximize')}
+        aria-label={maximized ? $tr('Restore') : $tr('Maximize')}
         onpointerdown={(e) => e.stopPropagation()}
         onclick={() => toggleMaximizePane(section.id, session.id)}
       >
         <span class="ico">{@html maximized ? ICONS.minimize : ICONS.maximize}</span>
       </button>
       <button
-        title="Split right"
-        aria-label="Split right"
+        title={$tr('Split right')}
+        aria-label={$tr('Split right')}
         onpointerdown={(e) => e.stopPropagation()}
         onclick={() => {
           setActiveSession(section.id, session.id);
@@ -59,8 +67,8 @@
         <span class="ico">{@html ICONS.splitRight}</span>
       </button>
       <button
-        title="Close"
-        aria-label="Close pane"
+        title={$tr('Close')}
+        aria-label={$tr('Close pane')}
         onpointerdown={(e) => e.stopPropagation()}
         onclick={() => closeSession(section.id, session.id)}
       >

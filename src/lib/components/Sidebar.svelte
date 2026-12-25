@@ -9,7 +9,6 @@
     focusSession,
     closeSession,
     launchCli,
-    reopenArchived,
     toggleSidebar,
     sidebarWidth,
     terminals,
@@ -24,20 +23,20 @@
   import { AI_LOGOS } from '../ai-logos.js';
   import { ICONS, SPINNER } from '../icons.ts';
   import { formatElapsed } from '../domain/agentTitle.ts';
-  import { openModuleMenu } from '../menu.ts';
+  import { openMenu, archivedOpen } from '../menu.ts';
+  import { hints, settingsOpen, withHint } from '../shortcuts.ts';
   import BrandLogo from './BrandLogo.svelte';
-  import WindowControls, { IS_MAC } from './WindowControls.svelte';
+  import WindowControls from './WindowControls.svelte';
   import UsageCard from './UsageCard.svelte';
   import Resizer from './Resizer.svelte';
+  import { tr } from '../i18n.ts';
 
   const LAUNCHERS = ['agy', 'claude', 'codex', 'opencode', 'gemini', 'copilot', 'kilo', 'aider'];
-  const MOD = IS_MAC ? '⌘' : 'Ctrl';
 
   let query = $state('');
   let filter = $state('all');
   let hoverCli = $state(null);
   let hoverPos = $state({ bottom: 0, left: 0 });
-  let showArchived = $state(false);
   let searchInput;
 
   const workingCount = $derived($agents.filter((a) => a.status === 'working').length);
@@ -121,7 +120,7 @@
     role="button"
     tabindex="0"
     onclick={() => focusSession(a.sectionId, a.session.id)}
-    oncontextmenu={(e) => openModuleMenu(e, { kind: 'section', sectionId: a.sectionId })}
+    oncontextmenu={(e) => openMenu(e, { kind: 'section', sectionId: a.sectionId, sessionId: a.session.id })}
     onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && focusSession(a.sectionId, a.session.id)}
   >
     <span class="a-logo">
@@ -131,24 +130,24 @@
     <span class="a-body">
       <span class="a-title">{a.session.title || logo?.label || a.cli}</span>
       <span class="a-sub">
-        {a.status === 'working' ? 'Working' : a.status === 'waiting' ? 'Waiting' : 'Exited'}{a.session.task ? ` · ${a.session.task}` : ''}
+        {a.status === 'working' ? $tr('Working') : a.status === 'waiting' ? $tr('Waiting') : $tr('Exited')}{a.session.task ? ` · ${a.session.task}` : ''}
       </span>
     </span>
     <span class="a-meta">
-      {#if $attention[a.session.id]}<span class="unread" title="Finished — waiting for you"></span>{/if}
+      {#if $attention[a.session.id]}<span class="unread" title={$tr('Finished — waiting for you')}></span>{/if}
       <span class="a-time">{formatElapsed(a.session.startedAt, $now)}</span>
       <button
         class="a-close"
-        title="Move to module"
-        aria-label="Move to module"
-        onclick={(e) => openModuleMenu(e, { kind: 'section', sectionId: a.sectionId })}
+        title={$tr('Move to module or archive')}
+        aria-label={$tr('Move to module or archive')}
+        onclick={(e) => openMenu(e, { kind: 'section', sectionId: a.sectionId, sessionId: a.session.id })}
       >
         <span class="ico">{@html ICONS.layers}</span>
       </button>
       <button
         class="a-close"
-        title="Close"
-        aria-label="Close session"
+        title={$tr('Close')}
+        aria-label={$tr('Close session')}
         onclick={(e) => {
           e.stopPropagation();
           closeSession(a.sectionId, a.session.id);
@@ -169,17 +168,17 @@
     tabindex="0"
     title={t.session.cwd}
     onclick={() => focusSession(t.sectionId, t.session.id)}
-    oncontextmenu={(e) => openModuleMenu(e, { kind: 'section', sectionId: t.sectionId })}
+    oncontextmenu={(e) => openMenu(e, { kind: 'section', sectionId: t.sectionId, sessionId: t.session.id })}
     onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && focusSession(t.sectionId, t.session.id)}
   >
     <span class="a-logo t-ico">{@html ICONS.terminal}</span>
     <span class="t-cmd">{t.label}</span>
     <span class="a-meta">
-      {#if t.running}<span class="live" title="Running"></span>{/if}
+      {#if t.running}<span class="live" title={$tr('Running')}></span>{/if}
       <button
         class="a-close"
-        title="Close"
-        aria-label="Close terminal"
+        title={$tr('Close')}
+        aria-label={$tr('Close terminal')}
         onclick={(e) => {
           e.stopPropagation();
           closeSession(t.sectionId, t.session.id);
@@ -192,17 +191,25 @@
 {/snippet}
 
 <aside class="sidebar" style:width={`${$sidebarWidth}px`}>
-  <Resizer width={sidebarWidth} side="right" min={220} max={480} initial={280} label="Ancho de la barra lateral" />
+  <Resizer width={sidebarWidth} side="right" min={220} max={480} initial={280} label={$tr('Sidebar width')} />
   <div class="titlebar" data-tauri-drag-region>
     <WindowControls side="left" />
-    <button class="icon-btn" title={`Hide sidebar (${MOD}+Shift+S)`} onclick={toggleSidebar}>
+    <button class="icon-btn" title={withHint($tr('Hide sidebar'), $hints.toggleSidebar)} onclick={toggleSidebar}>
       <span class="ico">{@html ICONS.sidebar}</span>
     </button>
     <button
-      class="icon-btn bell"
-      aria-label="Notifications"
+      class="icon-btn keys"
+      aria-label={$tr('Settings')}
+      title={withHint($tr('Settings'), $hints.openSettings)}
+      onclick={() => settingsOpen.set(true)}
+    >
+      <span class="ico">{@html ICONS.settings}</span>
+    </button>
+    <button
+      class="icon-btn"
+      aria-label={$tr('Notifications')}
       aria-pressed={$notifyEnabled}
-      title={$notifyEnabled ? 'Notify when an agent finishes: on' : 'Notify when an agent finishes: off'}
+      title={$notifyEnabled ? $tr('Notify when an agent finishes: on') : $tr('Notify when an agent finishes: off')}
       onclick={() => notifyEnabled.update((v) => !v)}
     >
       <span class="ico">{@html $notifyEnabled ? ICONS.bell : ICONS.bellOff}</span>
@@ -216,19 +223,19 @@
   <div class="actions">
     <button class="new" onclick={() => openLauncher()}>
       <span class="ico">{@html ICONS.compose}</span>
-      <span class="label">New session</span>
-      <kbd>{IS_MAC ? '⇧⌘N' : 'Ctrl+Shift+N'}</kbd>
+      <span class="label">{$tr('New session')}</span>
+      <kbd>{$hints.newSession}</kbd>
     </button>
-    <button class="icon-btn" title="New work module" aria-label="New work module" onclick={() => createModule()}>
+    <button class="icon-btn" title={$tr('New work module')} aria-label={$tr('New work module')} onclick={() => createModule()}>
       <span class="ico">{@html ICONS.layers}</span>
     </button>
   </div>
 
   <label class="search">
     <span class="ico">{@html ICONS.search}</span>
-    <input bind:this={searchInput} bind:value={query} placeholder="Search agents" spellcheck="false" />
+    <input bind:this={searchInput} bind:value={query} placeholder={$tr('Search agents')} spellcheck="false" />
     {#if query}
-      <button class="clear" aria-label="Clear" onclick={() => (query = '')}>
+      <button class="clear" aria-label={$tr('Clear')} onclick={() => (query = '')}>
         <span class="ico">{@html ICONS.x}</span>
       </button>
     {:else}
@@ -238,24 +245,24 @@
 
   <div class="filters" role="tablist">
     <button role="tab" aria-selected={filter === 'all'} class:on={filter === 'all'} onclick={() => (filter = 'all')}>
-      All {#if $agents.length}<span class="n">{$agents.length}</span>{/if}
+      {$tr('All')} {#if $agents.length}<span class="n">{$agents.length}</span>{/if}
     </button>
     <button role="tab" aria-selected={filter === 'waiting'} class:on={filter === 'waiting'} onclick={() => (filter = 'waiting')}>
-      <span class="dot"></span>Waiting {#if waitingCount}<span class="n">{waitingCount}</span>{/if}
+      <span class="dot"></span>{$tr('Waiting')} {#if waitingCount}<span class="n">{waitingCount}</span>{/if}
     </button>
     <button role="tab" aria-selected={filter === 'working'} class:on={filter === 'working'} onclick={() => (filter = 'working')}>
-      <span class="ico mini" class:spin={workingCount > 0}>{@html SPINNER}</span>Working {#if workingCount}<span class="n">{workingCount}</span>{/if}
+      <span class="ico mini" class:spin={workingCount > 0}>{@html SPINNER}</span>{$tr('Working')} {#if workingCount}<span class="n">{workingCount}</span>{/if}
     </button>
   </div>
 
   <div class="list">
     {#if $agents.length === 0 && $modules.length === 0}
       <div class="empty">
-        <div class="e-title">No agents running</div>
-        <div class="e-sub">Start Claude Code, Codex, Gemini… in any tab</div>
+        <div class="e-title">{$tr('No agents running')}</div>
+        <div class="e-sub">{$tr('Start Claude Code, Codex, Gemini… in any tab')}</div>
       </div>
     {:else if filtering && moduleGroups.length === 0 && groups.length === 0}
-      <div class="empty"><div class="e-sub">No matches</div></div>
+      <div class="empty"><div class="e-sub">{$tr('No matches')}</div></div>
     {/if}
 
     {#each moduleGroups as g (g.mod.id)}
@@ -264,7 +271,7 @@
         class="module"
         role="group"
         aria-label={g.mod.name}
-        oncontextmenu={(e) => openModuleMenu(e, { kind: 'module', moduleId: g.mod.id })}
+        oncontextmenu={(e) => openMenu(e, { kind: 'module', moduleId: g.mod.id })}
       >
         {#if $editingModule === g.mod.id}
           <span class="swatch" style:background={g.mod.color}></span>
@@ -273,7 +280,7 @@
             value={g.mod.name}
             maxlength="40"
             spellcheck="false"
-            aria-label="Module name"
+            aria-label={$tr('Module name')}
             use:editName
             onblur={(e) => renameModule(g.mod.id, e.currentTarget.value)}
             onkeydown={(e) => {
@@ -296,16 +303,16 @@
             {#if g.total}<span class="m-count">{g.total}</span>{/if}
           </button>
           <span class="m-tools">
-            <button title="New agent here" aria-label="New agent here" onclick={() => openLauncher(g.mod.id, g.mod.cwd)}>
+            <button title={$tr('New agent here')} aria-label={$tr('New agent here')} onclick={() => openLauncher(g.mod.id, g.mod.cwd)}>
               <span class="ico">{@html ICONS.compose}</span>
             </button>
-            <button title="New terminal here" aria-label="New terminal here" onclick={() => openTerminalIn(g.mod)}>
+            <button title={$tr('New terminal here')} aria-label={$tr('New terminal here')} onclick={() => openTerminalIn(g.mod)}>
               <span class="ico">{@html ICONS.plus}</span>
             </button>
             <button
-              title="Rename, color, delete"
-              aria-label="Module options"
-              onclick={(e) => openModuleMenu(e, { kind: 'module', moduleId: g.mod.id })}
+              title={$tr('Rename, color, delete')}
+              aria-label={$tr('Module options')}
+              onclick={(e) => openMenu(e, { kind: 'module', moduleId: g.mod.id })}
             >
               <span class="ico">{@html ICONS.more}</span>
             </button>
@@ -321,7 +328,7 @@
             {@render terminalRow(t)}
           {/each}
           {#if !g.total}
-            <div class="m-empty">Move agents here with their layers button, or right-click a tab</div>
+            <div class="m-empty">{$tr('Move agents here with their layers button, or right-click a tab')}</div>
           {/if}
         </div>
       {/if}
@@ -336,13 +343,13 @@
   </div>
 
   <div class="foot">
-    <div class="launchers" role="toolbar" aria-label="Start an agent">
+    <div class="launchers" role="toolbar" aria-label={$tr('Start an agent')}>
       {#each LAUNCHERS as cli (cli)}
         {@const logo = AI_LOGOS[cli]}
         {#if logo}
           <button
             class="launch"
-            aria-label={`Start ${logo.label}`}
+            aria-label={$tr('Start {name}', { name: logo.label })}
             onmouseenter={(e) => hover(e, cli)}
             onmouseleave={() => (hoverCli = null)}
             onclick={() => {
@@ -356,9 +363,9 @@
       {/each}
     </div>
 
-    <button class="archived" onclick={() => (showArchived = !showArchived)}>
+    <button class="archived" onclick={() => archivedOpen.update((v) => !v)}>
       <span class="ico">{@html ICONS.archive}</span>
-      <span>Archived</span>
+      <span>{$tr('Archived')}</span>
       <span class="count">{$archivedItems.length}</span>
     </button>
   </div>
@@ -367,28 +374,26 @@
     <UsageCard cli={hoverCli} bottom={hoverPos.bottom} left={hoverPos.left} />
   {/if}
 
-  {#if showArchived}
-    <button class="backdrop" aria-label="Close archived" onclick={() => (showArchived = false)}></button>
+  {#if $archivedOpen}
+    <button class="backdrop" aria-label={$tr('Close archived')} onclick={() => archivedOpen.set(false)}></button>
     <div class="archive-pop">
-      <div class="pop-title">Archived</div>
+      <div class="pop-title">{$tr('Archived')}</div>
       {#if $archivedItems.length === 0}
-        <div class="pop-empty">Closed agent sessions show up here</div>
+        <div class="pop-empty">{$tr('Right-click a tab or an agent to move it here')}</div>
       {/if}
       <div class="pop-list">
         {#each $archivedItems.slice(0, 40) as item (item.id + item.closedAt)}
           {@const logo = item.agent ? AI_LOGOS[item.agent] : null}
           <button
             class="pop-item"
-            title={`Reopen a terminal in ${item.cwd}`}
-            onclick={() => {
-              showArchived = false;
-              reopenArchived(item);
-            }}
+            title={item.cwd}
+            onclick={(e) => openMenu(e, { kind: 'archived', item })}
+            oncontextmenu={(e) => openMenu(e, { kind: 'archived', item })}
           >
-            <span class="a-logo small">{#if logo}{@html logo.svg}{/if}</span>
+            <span class="a-logo small">{#if logo}{@html logo.svg}{:else}{@html ICONS.terminal}{/if}</span>
             <span class="pi-body">
               <span class="pi-title">{item.title}</span>
-              <span class="pi-sub">{item.project} · {timeAgo(item.closedAt)} ago</span>
+              <span class="pi-sub">{item.project}{item.space?.panes.length > 1 ? ` · ${$tr('{n} panes', { n: item.space.panes.length })}` : ''} · {$tr('{time} ago', { time: timeAgo(item.closedAt) })}</span>
             </span>
           </button>
         {/each}
@@ -595,8 +600,9 @@
     padding-top: 4px;
   }
 
-  .bell {
+  .keys {
     margin-left: auto;
+    margin-right: -10px;
   }
 
   .module {
