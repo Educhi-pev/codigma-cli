@@ -20,6 +20,7 @@
   import { AGENT_SPECS, PERMISSION_LABELS } from '../domain/agents.ts';
   import { basename, displayPath } from '../domain/path.ts';
   import { readPaste } from '../paste.ts';
+  import { tr } from '../i18n.ts';
 
   const saved = JSON.parse(localStorage.getItem('tm.launcher') ?? '{}');
 
@@ -124,7 +125,7 @@
         files = [...files, ...added];
       }
     } catch (err) {
-      pasteError = `Could not paste: ${err}`;
+      pasteError = $tr('Could not paste: {error}', { error: err });
     } finally {
       saving -= 1;
     }
@@ -162,12 +163,12 @@
         <span class="branch"><span class="ico">{@html ICONS.branch}</span><span class="cut">{git.branch}</span></span>
       {/if}
       {#if mod}
-        <span class="mod" title="Opens in this module"><i style:background={mod.color}></i>{mod.name}</span>
+        <span class="mod" title={$tr('Opens in this module')}><i style:background={mod.color}></i>{mod.name}</span>
       {/if}
       <span class="grow"></span>
       <button class="open-term" onclick={() => newTerminal({ cwd: dir })}>
         <span class="ico">{@html ICONS.terminal}</span>
-        Open terminal
+        {$tr('Open terminal')}
       </button>
 
       {#if menu === 'dir'}
@@ -179,7 +180,7 @@
               if (dirInput.trim()) chooseDir(dirInput.trim());
             }}
           >
-            <input bind:value={dirInput} placeholder="Paste a folder path…" spellcheck="false" />
+            <input bind:value={dirInput} placeholder={$tr('Paste a folder path…')} spellcheck="false" />
           </form>
           <button class="m-item" onclick={() => chooseDir($cwdHome)}>
             <span class="ico">{@html ICONS.folder}</span>~
@@ -201,7 +202,7 @@
         bind:value={prompt}
         onkeydown={onKey}
         onpaste={onPaste}
-        placeholder={isHome ? 'What should we build?' : `What should we build in ${project}?`}
+        placeholder={isHome ? $tr('What should we build?') : $tr('What should we build in {project}?', { project })}
         spellcheck="false"
       ></textarea>
     </div>
@@ -216,7 +217,7 @@
               <span class="ico">{@html ICONS.files}</span>
             {/if}
             <span class="f-name">{f.name}</span>
-            <button aria-label="Remove" title="Remove" onclick={() => removeFile(f)}>
+            <button aria-label={$tr('Remove')} title={$tr('Remove')} onclick={() => removeFile(f)}>
               <span class="ico">{@html ICONS.x}</span>
             </button>
           </div>
@@ -228,14 +229,14 @@
     {/if}
 
     <div class="opts">
-      <button class="agent" title="Switch agent (Tab)" onclick={() => cycleAgent()}>
+      <button class="agent" title={$tr('Switch agent (Tab)')} onclick={() => cycleAgent()}>
         {AI_LOGOS[spec.id]?.label ?? spec.id}
         <span class="key ico">{@html ICONS.tab}</span>
       </button>
 
       <div class="anchor">
         <button class="opt" onclick={() => (menu = menu === 'model' ? null : 'model')}>
-          {modelLabel}
+          {$tr(modelLabel)}
           <span class="ico chev">{@html ICONS.chevronDown}</span>
         </button>
         {#if menu === 'model'}
@@ -248,7 +249,7 @@
                   menu = null;
                 }}
               >
-                <span class="ico check">{#if m.id === model}{@html ICONS.check}{/if}</span>{m.label}
+                <span class="ico check">{#if m.id === model}{@html ICONS.check}{/if}</span>{$tr(m.label)}
               </button>
             {/each}
             <form
@@ -260,7 +261,7 @@
                 menu = null;
               }}
             >
-              <input bind:value={customModel} placeholder="Custom model id…" spellcheck="false" />
+              <input bind:value={customModel} placeholder={$tr('Custom model id…')} spellcheck="false" />
             </form>
           </div>
         {/if}
@@ -269,7 +270,7 @@
       <div class="anchor">
         <button class="opt" onclick={() => (menu = menu === 'mode' ? null : 'mode')}>
           <span class="ico">{@html mode === 'full' ? ICONS.shieldOff : ICONS.shield}</span>
-          {PERMISSION_LABELS[mode]}
+          {$tr(PERMISSION_LABELS[mode])}
         </button>
         {#if menu === 'mode'}
           <div class="menu">
@@ -281,7 +282,7 @@
                   menu = null;
                 }}
               >
-                <span class="ico check">{#if id === mode}{@html ICONS.check}{/if}</span>{label}
+                <span class="ico check">{#if id === mode}{@html ICONS.check}{/if}</span>{$tr(label)}
               </button>
             {/each}
           </div>
@@ -289,18 +290,18 @@
       </div>
 
       <span class="grow"></span>
-      <button class="send" class:ready title="Start (Enter) · New line (Shift+Enter)" onclick={submit}>
+      <button class="send" class:ready title={$tr('Start (Enter) · New line (Shift+Enter)')} onclick={submit}>
         <span class="ico">{@html ICONS.arrowUp}</span>
       </button>
     </div>
 
     {#if !installed.has(spec.id) && $aiProviders.length}
-      <div class="hint">{AI_LOGOS[spec.id]?.label} is not in your PATH — the command will fail until it's installed.</div>
+      <div class="hint">{$tr("{name} is not in your PATH — the command will fail until it's installed.", { name: AI_LOGOS[spec.id]?.label })}</div>
     {/if}
   </div>
 
   {#if menu}
-    <button class="backdrop" aria-label="Close menu" onclick={() => (menu = null)}></button>
+    <button class="backdrop" aria-label={$tr('Close menu')} onclick={() => (menu = null)}></button>
   {/if}
 </div>
 

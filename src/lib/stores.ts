@@ -9,6 +9,7 @@ import {
   moveLeaf,
   resizeAt,
   leafIds,
+  neighbor,
   type LayoutNode,
   type Zone,
 } from './domain/layout.ts';
@@ -22,10 +23,13 @@ import {
 import { extendSpan, isRealWork, type WorkSpan } from './domain/activity.ts';
 import type { TokenUsage } from './domain/usage.ts';
 import { formatPaths } from './domain/paste.ts';
+import { parseWorkspace, restoreLayout, resumeCommand, type SavedPane, type SavedSpace } from './domain/workspace.ts';
 import { cleanName, nextColor, type WorkModule } from './domain/modules.ts';
 import { disposeTerm, focusTerm } from './termManager.js';
 import { AI_LOGOS } from './ai-logos.js';
 import { pickShell } from './shellPicker.ts';
+import { loadJson, persisted } from './persisted.ts';
+import { say } from './i18n.ts';
 
 // ───────────────────────────── tipos ─────────────────────────────
 
@@ -55,6 +59,8 @@ export type Session = {
   command: string;
   /** último encargo escrito al agente */
   task: string;
+  /** id de la conversación del agente, para volver a ella al reabrir */
+  resume: string | null;
 };
 
 /** Un "space": una pestaña superior con su propio layout de paneles. */
@@ -87,6 +93,8 @@ export type ArchivedItem = {
   agent: string | null;
   closedAt: number;
   moduleId?: string | null;
+  /** lo que se archivó, para reabrirlo igual (falta en los de versiones anteriores) */
+  space?: SavedSpace;
 };
 
 export type AgentStatus = 'working' | 'waiting' | 'exited';
@@ -124,29 +132,6 @@ export const EMPTY_GIT: GitInfo = {
 
 /** sin salida durante este tiempo → el agente está esperando al usuario */
 const IDLE_MS = 2500;
-
-// ───────────────────────────── persistencia ─────────────────────────────
-
-function loadJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function persisted<T>(key: string, fallback: T) {
-  const store = writable<T>(loadJson(key, fallback));
-  store.subscribe((v) => {
-    try {
-      localStorage.setItem(key, JSON.stringify(v));
-    } catch {
-      /* storage lleno o deshabilitado */
-    }
-  });
-  return store;
-}
 
 // ───────────────────────────── stores ─────────────────────────────
 
@@ -278,7 +263,7 @@ function dayKey(at: number): string {
 }
 
 function agentLabel(id: string | null): string {
-  return (id && AI_LOGOS[id]?.label) || 'Agent';
+  return (id && AI_LOGOS[id]?.label) || say('Agent');
 }
 
 // ───────────────────────────── arranque ─────────────────────────────
@@ -355,6 +340,8 @@ type SpawnOpts = {
   command?: string;
   agent?: string | null;
   title?: string;
+  task?: string;
+  resume?: string | null;
   /** sin indicar: el módulo de la pestaña activa (o el del launcher) */
   moduleId?: string | null;
 };
@@ -375,7 +362,8 @@ async function spawn(shellId: string, dir: string, opts: SpawnOpts): Promise<Ses
     startedAt: Date.now(),
     cwd: dir,
     command: '',
-    task: '',
+    task: opts.task ?? '',
+    resume: opts.resume ?? null,
   };
 }
 
@@ -383,7 +371,11 @@ async function spawn(shellId: string, dir: string, opts: SpawnOpts): Promise<Ses
 export function markPrompt(sessionId: string): void {
   atPrompt.add(sessionId);
   running.delete(sessionId);
-  promptReady(sessionId);
+  if (promptReady(sessionId)) {
+    // el comando lo escribió la app: el próximo Enter ya es para el programa, no para el shell
+    atPrompt.delete(sessionId);
+    running.add(sessionId);
+  }
 }
 
 /**
@@ -394,7 +386,7 @@ export function markEnter(sessionId: string, line: string): void {
   if (!atPrompt.delete(sessionId)) return;
   running.add(sessionId);
   // comando nuevo: el título del agente anterior ya no aplica
-  updateSession(sessionId, (s) => ({ ...s, command: line.trim().slice(0, 80), title: '', titled: false, task: '' }));
+  updateSession(sessionId, (s) => ({ ...s, command: line.trim().slice(0, 80), title: '', titled: false, task: '', resume: null }));
 }
 
 /** El agente cambió el título de la ventana: dice en qué está trabajando. */
@@ -406,11 +398,12 @@ export function setAgentTitle(sessionId: string, raw: string): void {
 }
 
 /** Llamado cuando el shell imprimió su primer prompt: envía el comando pendiente. */
-export function promptReady(sessionId: string): void {
+export function promptReady(sessionId: string): boolean {
   const command = pendingCommand.get(sessionId);
-  if (!command) return;
+  if (!command) return false;
   pendingCommand.delete(sessionId);
   invoke('write_session', { id: sessionId, data: command + '\r' }).catch(() => {});
+  return true;
 }
 
 function resolveShell(shellId?: string): Shell | undefined {
@@ -486,7 +479,7 @@ export async function splitPane(zone: Zone = 'right', opts: SpawnOpts = {}): Pro
       activeSessionId: session.id,
       maximizedSessionId: null,
     }));
-    requestAnimationFrame(() => focusTerm(session.id));
+    focusIfActive(session.id);
   } catch (e) {
     console.error('split failed:', e);
   }
@@ -546,7 +539,14 @@ export function setActiveSession(sectionId: string, sessionId: string): void {
 export function focusSession(sectionId: string, sessionId: string): void {
   setActiveSection(sectionId);
   setActiveSession(sectionId, sessionId);
-  requestAnimationFrame(() => focusTerm(sessionId));
+  focusIfActive(sessionId);
+}
+
+/** Enfoca la terminal en el siguiente fotograma, si para entonces sigue siendo la activa. */
+function focusIfActive(sessionId: string): void {
+  requestAnimationFrame(() => {
+    if (get(activeSession)?.id === sessionId) focusTerm(sessionId);
+  });
 }
 
 function clearAttention(sessionId: string): void {
@@ -574,35 +574,44 @@ export function resizePane(sectionId: string, path: number[], index: number, del
   updateSection(sectionId, (s) => (s.layout ? { ...s, layout: resizeAt(s.layout, path, index, delta) } : s));
 }
 
-export function cycleSection(dir: 1 | -1): void {
+/** Las acciones de foco devuelven false si no había a dónde ir: el atajo pasa entonces a la terminal. */
+export function cycleSection(dir: 1 | -1): boolean {
   const list = get(sections);
-  if (list.length < 2) return;
+  if (list.length < 2) return false;
   const idx = list.findIndex((s) => s.id === get(activeSectionId));
   const next = list[(idx + dir + list.length) % list.length];
   if (next) setActiveSection(next.id);
+  return true;
 }
 
-function archive(sec: Section, session: Session): void {
-  const cli = cliOf(session, get(aiBySession), Date.now());
-  if (!cli && !session.titled) return; // solo se archivan sesiones de agente
-  archivedItems.update((items) =>
-    [
-      {
-        id: session.id,
-        title: session.title || agentLabel(cli),
-        project: basename(session.cwd) || sec.project,
-        cwd: session.cwd,
-        agent: cli,
-        closedAt: Date.now(),
-        moduleId: sec.moduleId,
-      },
-      ...items,
-    ].slice(0, 500)
-  );
+/** Pestaña N; 9 es siempre la última, como en Ghostty y los navegadores. */
+export function goToSection(n: number): boolean {
+  const target = n === 9 ? get(sections).at(-1) : get(sections)[n - 1];
+  if (!target) return false;
+  setActiveSection(target.id);
+  return true;
 }
+
+function focusPane(pick: (sec: Section, ids: string[]) => string | null | undefined): boolean {
+  const sec = get(activeSection);
+  if (!sec || get(showLauncher)) return false;
+  const id = pick(sec, leafIds(sec.layout));
+  if (!id || id === sec.activeSessionId) return false;
+  // con un panel maximizado, el foco lleva la vista al otro
+  if (sec.maximizedSessionId) updateSection(sec.id, (s) => ({ ...s, maximizedSessionId: id }));
+  focusSession(sec.id, id);
+  return true;
+}
+
+export const cyclePane = (dir: 1 | -1): boolean =>
+  focusPane((sec, ids) => ids[(ids.indexOf(sec.activeSessionId ?? '') + dir + ids.length) % ids.length]);
+
+export const goToPane = (n: number): boolean => focusPane((_, ids) => ids[n - 1]);
+
+export const focusNeighbor = (zone: Exclude<Zone, 'center'>): boolean =>
+  focusPane((sec) => (sec.activeSessionId ? neighbor(sec.layout, sec.activeSessionId, zone) : null));
 
 async function destroySession(sec: Section, session: Session): Promise<void> {
-  archive(sec, session);
   await invoke('close_session', { id: session.id }).catch(() => {});
   disposeTerm(session.id);
   lastOutput.delete(session.id);
@@ -659,12 +668,197 @@ export function handlePtyExit(payload: { sessionId: string }): void {
   pendingCommand.delete(payload.sessionId);
 }
 
-export function reopenArchived(item: ArchivedItem): void {
+// ───────────────────────────── guardar y reabrir pestañas ─────────────────────────────
+
+const WORKSPACE_KEY = 'tm.workspace';
+
+/** Agente en marcha; también cuenta el que aún no ha arrancado porque el shell no está listo. */
+function runningCli(session: Session): string | null {
+  return cliOf(session, get(aiBySession), Date.now()) ?? (pendingCommand.has(session.id) ? session.agent : null);
+}
+
+function snapshot(sec: Section): SavedSpace {
+  return {
+    id: sec.id,
+    shellId: sec.shellId,
+    project: sec.project,
+    moduleId: sec.moduleId,
+    layout: sec.layout,
+    activeSessionId: sec.activeSessionId,
+    maximizedSessionId: sec.maximizedSessionId,
+    panes: sec.sessions.map((s) => ({
+      id: s.id,
+      cwd: s.cwd,
+      title: s.title,
+      titled: s.titled,
+      task: s.task,
+      agent: runningCli(s),
+      resume: s.resume,
+    })),
+  };
+}
+
+/** false hasta terminar de restaurar: guardar antes borraría lo que falta por abrir */
+let saving = false;
+let lastSaved = '';
+
+export function saveWorkspace(): void {
+  if (!saving) return;
+  const json = JSON.stringify({ spaces: get(sections).map(snapshot), active: get(activeSectionId) });
+  if (json === lastSaved) return;
+  try {
+    localStorage.setItem(WORKSPACE_KEY, json);
+    lastSaved = json;
+  } catch {
+    /* storage lleno o deshabilitado */
+  }
+}
+
+async function resumePane(pane: SavedPane, taken: Set<string>): Promise<string | null> {
+  if (pane.agent === 'claude' && pane.resume) {
+    const exists = await invoke<boolean>('claude_session_exists', { id: pane.resume }).catch(() => true);
+    // abierto pero sin ningún mensaje: Claude Code no guarda esas conversaciones
+    if (exists === false) return resumeCommand({ ...pane, resume: null, task: '', titled: false }, taken);
+  }
+  return resumeCommand(pane, taken);
+}
+
+/** Vuelve a abrir una pestaña guardada: mismos paneles y carpetas, y cada agente en su conversación. */
+async function openSpace(space: SavedSpace, taken: Set<string>): Promise<Section> {
+  const shell = resolveShell(space.shellId);
+  if (!shell) throw new Error('no shell available');
+  const ids = new Map<string, string>();
+  const sessions: Session[] = [];
+  try {
+    for (const pane of space.panes) {
+      const session = await spawn(shell.id, pane.cwd || get(cwdHome), {
+        command: (await resumePane(pane, taken)) ?? undefined,
+        agent: pane.agent,
+        title: pane.agent ? pane.title : undefined,
+        task: pane.agent ? pane.task : '',
+        resume: pane.agent ? pane.resume : null,
+      });
+      ids.set(pane.id, session.id);
+      sessions.push({ ...session, titled: Boolean(pane.agent) && pane.titled });
+    }
+  } catch (e) {
+    for (const s of sessions) await invoke('close_session', { id: s.id }).catch(() => {});
+    throw e;
+  }
+  return {
+    id: space.id,
+    shellId: shell.id,
+    shellName: shell.name,
+    project: space.project || basename(space.panes[0].cwd) || shell.name,
+    sessions,
+    layout: restoreLayout(space, ids),
+    activeSessionId: ids.get(space.activeSessionId ?? '') ?? sessions[0].id,
+    maximizedSessionId: ids.get(space.maximizedSessionId ?? '') ?? null,
+    moduleId: get(modules).some((m) => m.id === space.moduleId) ? space.moduleId : null,
+  };
+}
+
+/** Al arrancar: reabre lo que había al cerrar la app. Devuelve false si no había nada. */
+export async function restoreWorkspace(): Promise<boolean> {
+  const saved = parseWorkspace(loadJson<unknown>(WORKSPACE_KEY, null));
+  // si solo se recargó la ventana, los shells de antes siguen vivos: no duplicarlos
+  await invoke('close_all_sessions').catch(() => {});
+  const taken = new Set<string>();
+  for (const space of saved.spaces) {
+    try {
+      const section = await openSpace(space, taken);
+      sections.update((v) => [...v, section]);
+    } catch (e) {
+      console.error('restore failed:', e);
+      addArchived(space); // que no se pierda: se puede reintentar desde Archivados
+    }
+  }
+  const list = get(sections);
+  activeSectionId.set((list.find((s) => s.id === saved.active) ?? list[0])?.id ?? null);
+  saving = true;
+  saveWorkspace();
+  sections.subscribe(saveWorkspace);
+  activeSectionId.subscribe(saveWorkspace);
+  return list.length > 0;
+}
+
+// ───────────────────────────── archivados ─────────────────────────────
+
+function addArchived(space: SavedSpace, name = ''): void {
+  const main = space.panes.find((p) => p.id === space.activeSessionId) ?? space.panes[0];
+  const agent = main.agent ?? space.panes.find((p) => p.agent)?.agent ?? null;
+  const project = basename(main.cwd) || space.project;
+  archivedItems.update((items) =>
+    [
+      {
+        id: space.id,
+        title: main.title || name || (agent ? agentLabel(agent) : project),
+        project,
+        cwd: main.cwd,
+        agent,
+        closedAt: Date.now(),
+        moduleId: space.moduleId,
+        space,
+      },
+      ...items,
+    ].slice(0, 500)
+  );
+}
+
+/** Archiva la pestaña entera, o solo un panel: se cierra y queda guardado para reabrirlo. */
+export async function archive(sectionId: string, sessionId?: string): Promise<void> {
+  const sec = get(sections).find((s) => s.id === sectionId);
+  if (!sec) return;
+  const pane = sec.sessions.length > 1 ? sec.sessions.find((s) => s.id === sessionId) : undefined;
+  if (pane) {
+    const space = snapshot({
+      ...sec,
+      id: crypto.randomUUID(),
+      sessions: [pane],
+      layout: leaf(pane.id),
+      activeSessionId: pane.id,
+      maximizedSessionId: null,
+    });
+    addArchived(space, pane.command);
+    await closeSession(sectionId, pane.id);
+    return;
+  }
+  addArchived(snapshot(sec), sec.sessions.find((s) => s.id === sec.activeSessionId)?.command);
+  await closeSection(sectionId);
+}
+
+export async function unarchive(item: ArchivedItem): Promise<void> {
+  if (!get(archivedItems).includes(item)) return;
+  deleteArchived(item);
+  if (!item.space) {
+    // archivado por una versión anterior: solo se sabe la carpeta
+    await createSection({ cwd: item.cwd, moduleId: item.moduleId ?? null });
+    return;
+  }
+  try {
+    const section = await openSpace(item.space, new Set());
+    sections.update((v) => [...v, section]);
+    setActiveSection(section.id);
+  } catch (e) {
+    console.error('unarchive failed:', e);
+    archivedItems.update((items) => [item, ...items]);
+  }
+}
+
+export function deleteArchived(item: ArchivedItem): void {
   archivedItems.update((items) => items.filter((i) => i !== item));
-  void createSection({ cwd: item.cwd, moduleId: item.moduleId ?? null });
 }
 
 // ───────────────────────────── actividad / uso ─────────────────────────────
+
+/** Watcher de procesos: qué CLI corre en cada sesión y, si se sabe, en qué conversación. */
+export function setAiStatus(cli: Record<string, string>, resume: Record<string, string> = {}): void {
+  aiBySession.set(cli);
+  for (const [id, conversation] of Object.entries(resume)) {
+    const session = findSession(id)?.session;
+    if (session && session.resume !== conversation) updateSession(id, (s) => ({ ...s, resume: conversation }));
+  }
+}
 
 /** Cada chunk de salida del PTY: base del estado Working/Waiting. */
 export function markActivity(sessionId: string): void {
@@ -694,7 +888,7 @@ function agentFinished(session: Session, cli: string): void {
   const moduleId = findSession(session.id)?.sec.moduleId;
   const place = get(modules).find((m) => m.id === moduleId)?.name ?? basename(session.cwd);
   const body = [session.titled ? session.title : '', place].filter(Boolean).join(' · ');
-  invoke('notify', { sessionId: session.id, title: `${label} finished`, body }).catch((e) =>
+  invoke('notify', { sessionId: session.id, title: say('{agent} finished', { agent: label }), body }).catch((e) =>
     console.warn('notify failed:', e)
   );
 }
@@ -712,6 +906,7 @@ let prevCli = new Map<string, string>();
 export function tick(): void {
   const at = Date.now();
   now.set(at);
+  saveWorkspace();
   const rows = get(agents);
   const today = dayKey(at);
   const working = rows.filter((r) => r.status === 'working');
@@ -771,7 +966,7 @@ export function createModule(sectionId?: string): void {
   const id = crypto.randomUUID();
   modules.update((list) => [
     ...list,
-    { id, name: 'New module', color: nextColor(list), cwd: from?.cwd || get(cwd), collapsed: false },
+    { id, name: say('New module'), color: nextColor(list), cwd: from?.cwd || get(cwd), collapsed: false },
   ]);
   if (sec) assignModule(sec.id, id);
   sidebarOpen.set(true);

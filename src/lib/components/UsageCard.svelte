@@ -2,6 +2,7 @@
   import { usageLog, aiProviders, agents, now, fetchTokenUsage } from '../stores.js';
   import { formatReset, formatTokens, percentLeft } from '../domain/usage.ts';
   import { AI_LOGOS } from '../ai-logos.js';
+  import { language, tr } from '../i18n.ts';
 
   let { cli, bottom = 0, left = 0 } = $props();
 
@@ -43,7 +44,7 @@
       const t = Date.now() - i * DAY;
       const k = key(t);
       out.push({
-        label: new Date(t).toLocaleDateString('en-US', { weekday: 'narrow' }),
+        label: new Date(t).toLocaleDateString($language, { weekday: 'narrow' }),
         seconds: entry.seconds[k] ?? 0,
         sessions: entry.sessions[k] ?? 0,
         tokens: byDay[k]?.tokens ?? 0,
@@ -85,42 +86,42 @@
   <div class="head">
     {#if logo}<span class="logo">{@html logo.svg}</span>{/if}
     <span class="name">{logo?.label ?? cli}</span>
-    <span class="state">{provider?.installed ? 'Installed' : provider ? 'Not installed' : ''}</span>
+    <span class="state">{provider?.installed ? $tr('Installed') : provider ? $tr('Not installed') : ''}</span>
   </div>
 
   {#if hasTokens}
     <div class="big">
       <span class="num">{formatTokens(weekTokens)}</span>
-      <span class="cap">tokens this week</span>
+      <span class="cap">{$tr('tokens this week')}</span>
     </div>
     <div class="row">
-      <span>{formatTokens(days[6].tokens)} today</span>
-      <span>+ {formatTokens(weekCached)} from cache</span>
+      <span>{$tr('{n} today', { n: formatTokens(days[6].tokens) })}</span>
+      <span>{$tr('+ {n} from cache', { n: formatTokens(weekCached) })}</span>
     </div>
 
     {#each usage.limits as l (l.label)}
       {@const left = percentLeft(l, $now)}
       <div class="limit">
         <div class="row">
-          <span><b>{left}% left</b> · {l.label}</span>
-          <span>{formatReset(l.resetsAt, $now)}</span>
+          <span><b>{$tr('{n}% left', { n: left })}</b> · {l.label === 'Week' ? $tr('Week') : l.label}</span>
+          <span>{formatReset(l.resetsAt, $now, $tr)}</span>
         </div>
         <div class="bar"><div class="fill" class:low={left <= 20} style={`width:${left}%`}></div></div>
       </div>
     {:else}
-      <div class="row muted">Remaining limit not reported by this CLI</div>
+      <div class="row muted">{$tr('Remaining limit not reported by this CLI')}</div>
     {/each}
   {:else}
     <div class="big">
       <span class="num">{fmt(weekSeconds)}</span>
-      <span class="cap">agent time this week</span>
+      <span class="cap">{$tr('agent time this week')}</span>
     </div>
     <div class="row">
-      <span>{fmt(todaySeconds)} today</span>
-      <span>{weekSessions} session{weekSessions === 1 ? '' : 's'}</span>
+      <span>{$tr('{n} today', { n: fmt(todaySeconds) })}</span>
+      <span>{weekSessions === 1 ? $tr('1 session') : $tr('{n} sessions', { n: weekSessions })}</span>
     </div>
     {#if usage || failed}
-      <div class="row muted">{failed ? 'Could not read token usage' : 'This CLI does not record tokens locally'}</div>
+      <div class="row muted">{failed ? $tr('Could not read token usage') : $tr('This CLI does not record tokens locally')}</div>
     {/if}
   {/if}
 
@@ -141,7 +142,9 @@
   </div>
 
   <div class="foot">
-    {running > 0 ? `${running} running now · ` : ''}{hasTokens ? `${fmt(weekSeconds)} of agent time · ` : ''}This device only
+    {running > 0 ? `${$tr('{n} running now', { n: running })} · ` : ''}{hasTokens
+      ? `${$tr('{time} of agent time', { time: fmt(weekSeconds) })} · `
+      : ''}{$tr('This device only')}
   </div>
 </div>
 
