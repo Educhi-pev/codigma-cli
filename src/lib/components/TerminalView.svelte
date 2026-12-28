@@ -1,5 +1,5 @@
 <script>
-  import { attachTerm, fitTerm, focusTerm } from '../termManager.js';
+  import { attachTerm, fitTerm, focusTerm, setTermVisible } from '../termManager.js';
 
   let { sessionId, visible = false, focused = false } = $props();
 
@@ -21,10 +21,18 @@
     };
   });
 
+  // antes de ajustar el tamaño: la celda no mide lo mismo con los dos renderers
+  $effect(() => {
+    setTermVisible(sessionId, visible);
+    return () => setTermVisible(sessionId, false);
+  });
+
   $effect(() => {
     if (visible) {
       refit();
-      if (focused) requestAnimationFrame(() => focusTerm(sessionId));
+      // se vuelve a mirar en el siguiente fotograma: si el foco ya pasó a otro panel, pedirlo
+      // aquí lo activaría de nuevo y los dos se lo quitarían sin parar
+      if (focused) requestAnimationFrame(() => visible && focused && focusTerm(sessionId));
     }
   });
 </script>

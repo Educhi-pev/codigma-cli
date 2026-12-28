@@ -31,6 +31,7 @@ export const ICONS = {
   bell: svg('<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/>'),
   bellOff: svg('<path d="M8.6 4.1A6 6 0 0 1 18 9c0 2.4.4 4 .9 5.100M16 16H3.500S6 15 6 9c0-.6.1-1.200.3-1.700M10 20a2.200 2.200 0 0 0 4 0M3 3l18 18"/>'),
   more: svg('<path d="M5 12h.01M12 12h.01M19 12h.01"/>', 2.6),
+  settings: svg('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
   layers: svg('<path d="m12 3 9 5-9 5-9-5zM3.500 12.500 12 17l8.500-4.500M3.500 16.500 12 21l8.500-4.500"/>'),
   check: svg('<path d="m5 12 4.5 4.5L19 7"/>', 2),
   winMin: svg('<path d="M5 12h14"/>', 1.4),

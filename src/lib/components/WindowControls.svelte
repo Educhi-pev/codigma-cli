@@ -7,6 +7,7 @@
 <script>
   import { onMount } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { tr } from '../i18n.ts';
 
   // macOS: botones nativos a la izquierda (titleBarStyle: Overlay), solo se reserva el espacio.
   // Windows y Linux: a la derecha, en el orden minimizar, maximizar, cerrar.
@@ -50,13 +51,13 @@
 {#if IS_MAC && side === 'left'}
   <div class="native" data-tauri-drag-region></div>
 {:else if !IS_MAC && side === 'right'}
-  <div class="controls" class:linux={!IS_WIN} role="group" aria-label="Window controls">
-    <button title="Minimize" aria-label="Minimize" onclick={act((w) => w.minimize())}>
+  <div class="controls" class:linux={!IS_WIN} role="group" aria-label={$tr('Window controls')}>
+    <button title={$tr('Minimize')} aria-label={$tr('Minimize')} onclick={act((w) => w.minimize())}>
       <svg viewBox="0 0 10 10"><path d="M0 5.5h10" /></svg>
     </button>
     <button
-      title={maximized ? 'Restore' : 'Maximize'}
-      aria-label={maximized ? 'Restore' : 'Maximize'}
+      title={maximized ? $tr('Restore') : $tr('Maximize')}
+      aria-label={maximized ? $tr('Restore') : $tr('Maximize')}
       onclick={act((w) => w.toggleMaximize())}
     >
       {#if maximized}
@@ -65,7 +66,7 @@
         <svg viewBox="0 0 10 10"><path d="M.5.5h9v9h-9z" /></svg>
       {/if}
     </button>
-    <button class="close" title="Close" aria-label="Close" onclick={act((w) => w.close())}>
+    <button class="close" title={$tr('Close')} aria-label={$tr('Close')} onclick={act((w) => w.close())}>
       <svg viewBox="0 0 10 10"><path d="M.5.5l9 9M9.5.5l-9 9" /></svg>
     </button>
   </div>

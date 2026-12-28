@@ -8,6 +8,7 @@
   import { docKind, resolveDocPath, slugify } from '../domain/docs.ts';
   import { imageType } from '../domain/files.ts';
   import { openInEditor } from '../editor.ts';
+  import { say, sayError, tr } from '../i18n.ts';
 
   let { path, text } = $props();
 
@@ -37,8 +38,8 @@
       if (id !== run) return;
       const note = document.createElement('span');
       note.className = 'missing';
-      note.textContent = `No se pudo cargar la imagen: ${img.alt || file}`;
-      note.title = `${file}\n${e}`;
+      note.textContent = say('Could not load the image: {name}', { name: img.alt || file });
+      note.title = `${file}\n${sayError(e)}`;
       img.replaceWith(note);
     }
   }
@@ -125,7 +126,7 @@
   class="scroller"
   class:svg={docKind(path) === 'svg'}
   role="document"
-  aria-label="Vista del documento"
+  aria-label={$tr('Document preview')}
   tabindex="0"
   bind:this={scroller}
   onclick={onClick}

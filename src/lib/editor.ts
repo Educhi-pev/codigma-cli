@@ -8,6 +8,9 @@ import { indentUnit, LanguageDescription } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { basename } from './domain/path.ts';
+import { loadJson, saveJson } from './persisted.ts';
+import { EDITOR_ES } from './domain/i18n.ts';
+import { language as uiLanguage, say, sayError } from './i18n.ts';
 import { detectEol, detectIndent, imageType, languageName, type Eol } from './domain/files.ts';
 
 export type OpenFile = {
@@ -71,6 +74,7 @@ function createState(path: string, content: string, language: Compartment): Edit
     extensions: [
       keymap.of([{ key: 'Mod-s', run: () => (void saveFile(path), true) }, indentWithTab]),
       basicSetup,
+      EditorState.phrases.of(get(uiLanguage) === 'es' ? EDITOR_ES : {}),
       theme,
       oneDark,
       indentUnit.of(detectIndent(content)),
@@ -131,8 +135,40 @@ export async function openInEditor(path: string): Promise<void> {
     show();
     loadLanguage(path, language).catch((e) => console.warn('language failed:', e));
   } catch (e) {
-    patch(path, { kind: 'unsupported', reason: String(e) });
+    patch(path, { kind: 'unsupported', reason: sayError(e) });
   }
+}
+
+const OPEN_KEY = 'tm.openFiles';
+type SavedFiles = { paths: string[]; active: string | null };
+
+/** Reabre los archivos de la última vez y, desde ahí, recuerda los que haya abiertos. */
+export function restoreOpenFiles(): void {
+  const saved = loadJson<SavedFiles | null>(OPEN_KEY, null);
+  const paths = Array.isArray(saved?.paths) ? saved.paths.filter((p) => typeof p === 'string') : [];
+  for (const path of paths) void openInEditor(path);
+  if (saved?.active && paths.includes(saved.active)) activeFile.set(saved.active);
+  openFiles.subscribe(rememberFiles);
+  activeFile.subscribe(rememberFiles);
+}
+
+let lastFiles = '';
+
+function rememberFiles(): void {
+  const saved: SavedFiles = { paths: get(openFiles).map((f) => f.path), active: get(activeFile) };
+  const key = JSON.stringify(saved);
+  if (key !== lastFiles) saveJson(OPEN_KEY, saved);
+  lastFiles = key;
+}
+
+/** Cierra la ventana: pregunta por los cambios sin guardar, pero los archivos se reabrirán. */
+export function leaveFiles(done: () => void): void {
+  const paths = get(openFiles).map((f) => f.path);
+  const active = get(activeFile);
+  closeFiles(paths, () => {
+    saveJson(OPEN_KEY, { paths, active });
+    done();
+  });
 }
 
 /** Pone en la vista el archivo activo, conservando cursor y scroll del anterior. */
@@ -191,7 +227,7 @@ export async function saveFile(path: string, force = false): Promise<boolean> {
     return true;
   } catch (e) {
     if (String(e) === 'conflict') await flagConflict(path);
-    else patch(path, { error: `No se pudo guardar: ${e}` });
+    else patch(path, { error: say('Could not save: {error}', { error: sayError(e) }) });
     return false;
   } finally {
     buf.saving = false;
@@ -222,7 +258,7 @@ export async function reloadFile(path: string): Promise<void> {
     patch(path, { conflict: '', error: '', eol: detectEol(file.content) });
     markDirty(path);
   } catch (e) {
-    patch(path, { error: `No se pudo recargar: ${e}` });
+    patch(path, { error: say('Could not reload: {error}', { error: sayError(e) }) });
   }
 }
 

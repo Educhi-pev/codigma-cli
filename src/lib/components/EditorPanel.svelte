@@ -19,6 +19,7 @@
   import { ICONS } from '../icons.ts';
   import { IS_MAC } from './WindowControls.svelte';
   import Resizer from './Resizer.svelte';
+  import { sayError, tr } from '../i18n.ts';
 
   let host;
   let openError = $state('');
@@ -55,12 +56,12 @@
     openError = '';
   });
 
-  const openOutside = () => invoke('open_file', { path: file.path }).catch((e) => (openError = String(e)));
+  const openOutside = () => invoke('open_file', { path: file.path }).catch((e) => (openError = sayError(e)));
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section onkeydown={onKey} class="editor" class:max={$editorMaximized} style:width={`${$editorWidth}px`} aria-label="Editor">
-  <Resizer width={editorWidth} side="left" min={300} max={1600} initial={560} label="Ancho del editor" />
+<section onkeydown={onKey} class="editor" class:max={$editorMaximized} style:width={`${$editorWidth}px`} aria-label={$tr('Editor')}>
+  <Resizer width={editorWidth} side="left" min={300} max={1600} initial={560} label={$tr('Editor width')} />
 
   <header>
     <div class="tabs" role="tablist">
@@ -77,10 +78,10 @@
           onauxclick={(e) => e.button === 1 && closeFiles([f.path])}
         >
           <span class="t-name">{f.name}</span>
-          {#if f.dirty}<span class="dot" title="Sin guardar"></span>{/if}
+          {#if f.dirty}<span class="dot" title={$tr('Unsaved')}></span>{/if}
           <button
             class="t-x"
-            aria-label={`Cerrar ${f.name}`}
+            aria-label={$tr('Close {name}', { name: f.name })}
             onclick={(e) => {
               e.stopPropagation();
               closeFiles([f.path]);
@@ -92,44 +93,44 @@
       {/each}
     </div>
     {#if canPreview}
-      <div class="modes" role="group" aria-label="Forma de ver el archivo">
-        <button aria-pressed={mode === 'view'} title="Ver cómo queda" onclick={() => setMode('view')}>Vista</button>
-        <button aria-pressed={mode === 'code'} title="Ver y escribir el código" onclick={() => setMode('code')}>Código</button>
+      <div class="modes" role="group" aria-label={$tr('File display mode')}>
+        <button aria-pressed={mode === 'view'} title={$tr('See how it looks')} onclick={() => setMode('view')}>{$tr('Preview')}</button>
+        <button aria-pressed={mode === 'code'} title={$tr('See and edit the code')} onclick={() => setMode('code')}>{$tr('Code')}</button>
       </div>
     {/if}
     {#if file?.kind === 'text'}
-      <button class="save" disabled={!file.dirty} title={`Guardar (${IS_MAC ? '⌘S' : 'Ctrl+S'})`} onclick={() => saveFile(file.path)}>
-        Guardar
+      <button class="save" disabled={!file.dirty} title={`${$tr('Save')} (${IS_MAC ? '⌘S' : 'Ctrl+S'})`} onclick={() => saveFile(file.path)}>
+        {$tr('Save')}
       </button>
     {/if}
     <button
       class="icon-btn"
-      title={$editorMaximized ? 'Restaurar tamaño' : 'Ampliar editor'}
+      title={$editorMaximized ? $tr('Restore size') : $tr('Expand editor')}
       onclick={() => editorMaximized.update((v) => !v)}
     >
       <span class="ico">{@html $editorMaximized ? ICONS.minimize : ICONS.maximize}</span>
     </button>
-    <button class="icon-btn" title="Cerrar editor" onclick={() => closeFiles($openFiles.map((f) => f.path))}>
+    <button class="icon-btn" title={$tr('Close editor')} onclick={() => closeFiles($openFiles.map((f) => f.path))}>
       <span class="ico">{@html ICONS.x}</span>
     </button>
   </header>
 
   {#if $closing}
     <div class="notice" role="alert">
-      <span>¿Guardar los cambios de {names}?</span>
-      <button class="primary" onclick={() => answerClosing('save')}>Guardar</button>
-      <button onclick={() => answerClosing('discard')}>Descartar</button>
-      <button onclick={() => answerClosing('cancel')}>Cancelar</button>
+      <span>{$tr('Save changes to {names}?', { names })}</span>
+      <button class="primary" onclick={() => answerClosing('save')}>{$tr('Save')}</button>
+      <button onclick={() => answerClosing('discard')}>{$tr('Discard')}</button>
+      <button onclick={() => answerClosing('cancel')}>{$tr('Cancel')}</button>
     </div>
   {:else if file?.conflict}
     <div class="notice" role="alert">
       {#if file.conflict === 'changed'}
-        <span>Otro programa cambió este archivo mientras lo editabas.</span>
-        <button onclick={() => reloadFile(file.path)}>Usar la del disco</button>
-        <button onclick={() => saveFile(file.path, true)}>Guardar la mía</button>
+        <span>{$tr('Another program changed this file while you were editing it.')}</span>
+        <button onclick={() => reloadFile(file.path)}>{$tr('Use the one on disk')}</button>
+        <button onclick={() => saveFile(file.path, true)}>{$tr('Save mine')}</button>
       {:else}
-        <span>Este archivo ya no existe en el disco.</span>
-        <button onclick={() => saveFile(file.path, true)}>Volver a crearlo</button>
+        <span>{$tr('This file no longer exists on disk.')}</span>
+        <button onclick={() => saveFile(file.path, true)}>{$tr('Create it again')}</button>
       {/if}
     </div>
   {/if}
@@ -144,17 +145,17 @@
       {#await import('./DocPreview.svelte') then { default: DocPreview }}
         <DocPreview path={file.path} {text} />
       {:catch e}
-        <div class="center err">No se pudo abrir la vista: {String(e)}</div>
+        <div class="center err">{$tr('Could not open the preview: {error}', { error: String(e) })}</div>
       {/await}
     {/if}
     {#if file?.kind === 'image'}
       <div class="center"><img src={file.image} alt={file.name} /></div>
     {:else if file?.kind === 'loading'}
-      <div class="center dim">Cargando…</div>
+      <div class="center dim">{$tr('Loading…')}</div>
     {:else if file?.kind === 'unsupported'}
       <div class="center dim">
         <p>{file.reason}</p>
-        <button class="save" onclick={openOutside}>Abrir con otro programa</button>
+        <button class="save" onclick={openOutside}>{$tr('Open with another program')}</button>
         {#if openError}<p class="err">{openError}</p>{/if}
       </div>
     {/if}

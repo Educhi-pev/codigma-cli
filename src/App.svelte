@@ -9,16 +9,30 @@
   import HomeLauncher from './lib/components/HomeLauncher.svelte';
   import ToolsPanel from './lib/components/ToolsPanel.svelte';
   import EditorPanel from './lib/components/EditorPanel.svelte';
-  import ModuleMenu from './lib/components/ModuleMenu.svelte';
+  import ContextMenu from './lib/components/ContextMenu.svelte';
   import ShellPicker from './lib/components/ShellPicker.svelte';
   import { shellPicker } from './lib/shellPicker.ts';
-  import { openFiles, closeFiles } from './lib/editor.ts';
+  import SettingsDialog from './lib/components/SettingsDialog.svelte';
+  import { openFiles, activeFile, closeFiles, leaveFiles, restoreOpenFiles } from './lib/editor.ts';
+  import { say } from './lib/i18n.ts';
+  import { matchShortcut } from './lib/domain/shortcuts.ts';
+  import { bindings, settingsOpen } from './lib/shortcuts.ts';
   import {
     sections,
     activeSectionId,
     sidebarOpen,
     showLauncher,
-    aiBySession,
+    activeSection,
+    setAiStatus,
+    restoreWorkspace,
+    saveWorkspace,
+    closeSession,
+    closeSection,
+    toggleMaximizePane,
+    goToSection,
+    cyclePane,
+    goToPane,
+    focusNeighbor,
     initShells,
     loadHome,
     loadAiProviders,
@@ -35,6 +49,7 @@
   } from './lib/stores.js';
 
   let bootError = $state('');
+  let ready = $state(false);
   let sidebarRef = $state();
 
   onMount(() => {
@@ -48,12 +63,15 @@
         const list = await initShells();
         if (disposed) return;
         if (list.length === 0) {
-          bootError = 'No shell was found on this system.';
+          bootError = say('No shell was found on this system.');
           return;
         }
-        showLauncher.set(true);
+        showLauncher.set(!(await restoreWorkspace()));
+        restoreOpenFiles();
       } catch (e) {
-        if (!disposed) bootError = 'Startup error: ' + String(e);
+        if (!disposed) bootError = say('Startup error: {error}', { error: String(e) });
+      } finally {
+        ready = true;
       }
     })();
 
@@ -64,7 +82,7 @@
       .catch(() => {});
     listen('ai-status', (ev) => {
       const map = ev.payload?.sessions;
-      if (map && typeof map === 'object') aiBySession.set(map);
+      if (map && typeof map === 'object') setAiStatus(map, ev.payload.resume);
     })
       .then((f) => unlisteners.push(f))
       .catch(() => {});
@@ -78,10 +96,10 @@
       const win = getCurrentWindow();
       win
         .onCloseRequested((e) => {
-          const open = get(openFiles);
-          if (!open.some((f) => f.dirty)) return;
+          saveWorkspace();
+          if (!get(openFiles).some((f) => f.dirty)) return;
           e.preventDefault();
-          closeFiles(open.map((f) => f.path), () => void win.destroy());
+          leaveFiles(() => void win.destroy());
         })
         .then((f) => (disposed ? f() : unlisteners.push(f)))
         .catch(() => {});
@@ -94,38 +112,71 @@
       return a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || Boolean(a?.isContentEditable);
     };
 
+    /** Cerrar con el foco en el editor cierra el archivo, no la terminal que hay detrás. */
+    const closeInEditor = () => {
+      const path = get(activeFile);
+      if (!path || !document.activeElement?.closest('.editor')) return false;
+      closeFiles([path]);
+      return true;
+    };
+    const closeActive = (whole) => {
+      if (closeInEditor()) return;
+      const sec = get(activeSection);
+      if (get(showLauncher)) {
+        if (sec) showLauncher.set(false);
+      } else if (whole && sec) closeSection(sec.id);
+      else if (sec?.activeSessionId) closeSession(sec.id, sec.activeSessionId);
+    };
+
+    const actions = {
+      newTerminal: () => void newTerminal(),
+      newSession: () => openLauncher(),
+      closeTab: () => closeActive(true),
+      nextTab: () => cycleSection(1),
+      prevTab: () => cycleSection(-1),
+      goToTab: goToSection,
+      splitRight: () => void newSplit('right'),
+      splitDown: () => void newSplit('bottom'),
+      closePane: () => closeActive(false),
+      zoomPane: () => {
+        const sec = get(activeSection);
+        if (sec && sec.sessions.length > 1 && !get(showLauncher)) toggleMaximizePane(sec.id, sec.activeSessionId);
+      },
+      nextPane: () => cyclePane(1),
+      prevPane: () => cyclePane(-1),
+      paneLeft: () => focusNeighbor('left'),
+      paneRight: () => focusNeighbor('right'),
+      paneUp: () => focusNeighbor('top'),
+      paneDown: () => focusNeighbor('bottom'),
+      goToPane,
+      toggleSidebar,
+      toggleFiles: toggleTools,
+      openSettings: () => settingsOpen.set(true),
+    };
+    // mantener pulsada la tecla solo repite el movimiento, nunca abrir o cerrar
+    const REPEATABLE = new Set(['nextTab', 'prevTab', 'nextPane', 'prevPane', 'paneLeft', 'paneRight', 'paneUp', 'paneDown']);
+
     const onKey = (e) => {
-      if (get(shellPicker)) return;
-      const mod = e.ctrlKey || e.metaKey;
-      const k = e.key.toLowerCase();
-      const stop = () => {
+      if (get(shellPicker) || get(settingsOpen)) return;
+      const hit = matchShortcut(e, get(bindings));
+      if (hit) {
+        const moved = e.repeat && !REPEATABLE.has(hit.action) ? true : actions[hit.action](hit.digit);
+        // sin a dónde moverse, la combinación sigue hasta la terminal (Ctrl+Shift+← selecciona, etc.)
+        if (moved === false && e.key !== 'Tab') return;
         e.preventDefault();
         e.stopPropagation();
-      };
-      if (k === 't' && ((mod && e.shiftKey) || (e.metaKey && !e.shiftKey))) {
-        stop();
-        newTerminal();
-      } else if (mod && e.shiftKey && k === 'n') {
-        stop();
-        openLauncher();
-      } else if (mod && e.shiftKey && k === 'd') {
-        stop();
-        newSplit('right');
-      } else if (mod && e.shiftKey && k === 'e') {
-        stop();
-        newSplit('bottom');
-      } else if (mod && e.shiftKey && k === 's') {
-        stop();
-        toggleSidebar();
-      } else if (mod && !e.shiftKey && k === 'b') {
-        stop();
-        toggleTools();
-      } else if (mod && e.key === 'Tab') {
-        stop();
-        cycleSection(e.shiftKey ? -1 : 1);
-      } else if (e.key === 'Escape' && get(showLauncher) && get(sections).length > 0 && !inField()) {
+        return;
+      }
+      if (e.key === 'Escape' && get(showLauncher) && get(sections).length > 0 && !inField()) {
         showLauncher.set(false);
-      } else if (e.key === '/' && !mod && !e.altKey && !inField() && !document.activeElement?.closest('.xterm')) {
+      } else if (
+        e.key === '/' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !inField() &&
+        !document.activeElement?.closest('.xterm')
+      ) {
         e.preventDefault();
         sidebarOpen.set(true);
         requestAnimationFrame(() => sidebarRef?.focusSearch?.());
@@ -158,7 +209,7 @@
             <Workspace {section} visible={section.id === $activeSectionId && !$showLauncher} />
           {/each}
 
-          {#if $showLauncher || ($sections.length === 0 && !bootError)}
+          {#if ready && ($showLauncher || ($sections.length === 0 && !bootError))}
             <HomeLauncher />
           {/if}
 
@@ -174,8 +225,9 @@
     </div>
   </div>
 
-  <ModuleMenu />
+  <ContextMenu />
   <ShellPicker />
+  <SettingsDialog />
 </div>
 
 <style>

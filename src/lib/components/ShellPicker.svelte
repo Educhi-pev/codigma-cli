@@ -1,6 +1,7 @@
 <script>
   import { tick } from 'svelte';
   import { shellPicker, answerShell } from '../shellPicker.ts';
+  import { tr } from '../i18n.ts';
 
   let el = $state();
   let before = null;
@@ -32,9 +33,9 @@
 </script>
 
 {#if $shellPicker}
-  <button class="backdrop" aria-label="Cancel" tabindex="-1" onclick={cancel}></button>
-  <div class="picker" role="dialog" aria-modal="true" aria-label="Open terminal with" tabindex="-1" bind:this={el} onkeydown={onKey}>
-    <div class="title">Open terminal with</div>
+  <button class="backdrop" aria-label={$tr('Cancel')} tabindex="-1" onclick={cancel}></button>
+  <div class="picker" role="dialog" aria-modal="true" aria-label={$tr('Open terminal with')} tabindex="-1" bind:this={el} onkeydown={onKey}>
+    <div class="title">{$tr('Open terminal with')}</div>
     {#each $shellPicker.options as s, i (s.id)}
       <button class="opt" class:preferred={s.id === $shellPicker.preferred} onclick={() => answerShell(s.id)}>
         <span class="glyph" class:ps={s.id !== 'cmd'}>{s.id === 'cmd' ? 'C:\\' : '>_'}</span>

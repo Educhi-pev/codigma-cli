@@ -1,12 +1,20 @@
 import { writable } from 'svelte/store';
+import type { ArchivedItem } from './stores.js';
 
-export type MenuTarget = { kind: 'section'; sectionId: string } | { kind: 'module'; moduleId: string };
+export type MenuTarget =
+  /** pestaña; con `sessionId`, uno de sus paneles */
+  | { kind: 'section'; sectionId: string; sessionId?: string }
+  | { kind: 'module'; moduleId: string }
+  | { kind: 'archived'; item: ArchivedItem };
 
-/** Menú contextual de módulos (clic derecho en pestañas, agentes y módulos). */
-export const moduleMenu = writable<{ x: number; y: number; target: MenuTarget } | null>(null);
+/** Menú contextual (clic derecho en pestañas, paneles, agentes, módulos y archivados). */
+export const contextMenu = writable<{ x: number; y: number; target: MenuTarget } | null>(null);
 
-export function openModuleMenu(e: MouseEvent, target: MenuTarget): void {
+/** Lista de archivados abierta en el sidebar. */
+export const archivedOpen = writable(false);
+
+export function openMenu(e: MouseEvent, target: MenuTarget): void {
   e.preventDefault();
   e.stopPropagation();
-  moduleMenu.set({ x: e.clientX, y: e.clientY, target });
+  contextMenu.set({ x: e.clientX, y: e.clientY, target });
 }

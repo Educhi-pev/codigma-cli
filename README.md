@@ -21,6 +21,9 @@ Terminal moderna multiplataforma (Windows + macOS), estilo Warp pero ligera (~5�
 - **Avisos del sistema** cuando un agente termina y no lo estás mirando; en Windows, clic en el aviso para ir a la sesión. Se apagan con la campana
 
 - **Editor integrado**: clic en un archivo del explorador para verlo y editarlo junto a la terminal, con pestañas, resaltado de sintaxis y búsqueda. Abre también `.env` e imágenes; los `.md` y `.svg` tienen selector **Vista / Código**. Si otro programa cambia el archivo, se recarga o pregunta qué versión conservar
+- **En español o en inglés**: usa el idioma del sistema y se cambia en **Ajustes** (ícono de controles del sidebar)
+- **Todo sigue ahí al reabrir**: pestañas, paneles, carpetas y archivos del editor vuelven como estaban, y cada agente retoma su conversación. Los shells se abren de nuevo en su carpeta: un servidor o build en marcha no sobrevive al cierre
+- **Archivados a mano**: clic derecho en una pestaña, panel o agente → *Mover a archivados*. Clic en un archivado para sacarlo de ahí o borrarlo
 - **Paneles ajustables**: sidebar, editor y explorador se ensanchan o reducen arrastrando su borde
 
 ## Instalación
@@ -80,17 +83,24 @@ npm run icons      # regenerar íconos desde scripts/icon.png
 
 ## Atajos de teclado
 
+Se eligen en **Ajustes** (`⌘,` en macOS; `Ctrl+,` en Windows y Linux, o `Ctrl+Shift+F2` con los de Kitty): **Codigma**, **Ghostty**, **Kitty** o **Personalizado**, donde cada acción lleva el atajo que quieras. En Windows, Ghostty y Kitty usan sus atajos de Linux.
+
+| Acción | Codigma | Ghostty (macOS / resto) | Kitty (macOS / resto) |
+|---|---|---|---|
+| Nueva pestaña | `Ctrl/⌘+Shift+T` | `⌘T` / `Ctrl+Shift+T` | `⌘T` / `Ctrl+Shift+T` |
+| Nueva sesión de agente | `Ctrl/⌘+Shift+N` | `⌘N` / `Ctrl+Shift+N` | `⌘N` / `Ctrl+Shift+N` |
+| Cerrar pestaña | — | `⌥⌘W` / `Ctrl+Shift+W` | `⌘W` / `Ctrl+Shift+Q` |
+| Cerrar panel | `Ctrl/⌘+Shift+W` | `⌘W` / — | `⇧⌘D` / `Ctrl+Shift+W` |
+| Split a la derecha | `Ctrl/⌘+Shift+D` | `⌘D` / `Ctrl+Shift+O` | `⌘↵` / `Ctrl+Shift+↵` |
+| Split abajo | `Ctrl/⌘+Shift+E` | `⇧⌘D` / `Ctrl+Shift+E` | `Ctrl+Shift+E` |
+| Siguiente / anterior pestaña | `Ctrl+Tab` / `Ctrl+Shift+Tab` | igual | igual |
+
+La lista completa está en la app. Fijos en todos los casos:
+
 | Atajo | Acción |
 |---|---|
-| `Ctrl/⌘+Shift+T` | Nueva pestaña con terminal (en Windows pregunta CMD o PowerShell) |
-| `Ctrl/⌘+Shift+N` | Nueva sesión de agente (launcher) |
-| `Ctrl/⌘+Shift+D` | Split a la derecha |
-| `Ctrl/⌘+Shift+E` | Split abajo |
-| `Ctrl/⌘+Shift+S` | Mostrar/ocultar sidebar |
-| `Ctrl/⌘+B` | Panel de archivos |
 | `Ctrl/⌘+S` (en el editor) | Guardar el archivo |
 | `Ctrl/⌘+F` (en el editor) | Buscar en el archivo |
-| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Siguiente / anterior space |
 | `/` (fuera de la terminal) | Buscar agentes |
 | `Tab` (en el launcher) | Cambiar de agente |
 
@@ -108,9 +118,11 @@ src/                     Frontend Svelte
 │   ├── stores.ts        Estado: spaces, sesiones, agentes, uso local
 │   ├── termManager.ts   Ciclo de vida de instancias xterm.js
 │   ├── editor.ts        Archivos abiertos, guardado y cambios en disco
+│   ├── shortcuts.ts     Atajos en vigor (Codigma, Ghostty, Kitty o Personalizado)
+│   ├── i18n.ts          Idioma de la interfaz (textos en domain/i18n.ts)
 │   ├── ai-logos.ts      Logos SVG de las CLIs de AI detectables
 │   ├── icons.ts         Íconos de línea
-│   ├── domain/          layout (árbol de splits), agents (comandos), path
+│   ├── domain/          layout (árbol de splits), agents (comandos), shortcuts, workspace (pestañas guardadas), path
 │   └── components/      Sidebar, TopBar, Workspace, PaneView, HomeLauncher, UsageCard…
 src-tauri/               Backend Rust
 ├── src/
@@ -119,6 +131,7 @@ src-tauri/               Backend Rust
 │   ├── files.rs         Leer y guardar archivos del editor
 │   ├── open.rs          Abrir archivos con su programa predeterminado
 │   ├── shells.rs        Detección de shells instalados
+│   ├── menu.rs          Barra de menús de macOS en español
 │   ├── integration.rs   Prompt por bloques (OSC 7 / 633) por shell
 │   └── ai.rs            Watcher de CLIs de AI activas (evento `ai-status`)
 scripts/icon.png         Ícono fuente de la app (`npm run icons`)
@@ -138,7 +151,7 @@ scripts/cargo-check-sac.ps1  Reintenta cargo borrando build scripts bloqueados p
 - [x] **Fase 1** — Núcleo terminal: PTY, secciones con badge, sub-tabs de sesiones, Tools Panel navegable
 - [x] **Fase 2** — Detección de CLI AI activa + logo en la sesión (watcher `ai.rs` → evento `ai-status`)
 - [ ] **Fase 3** — Tools Panel completo: watch de archivos, búsqueda por contenido (ripgrep), shell integration OSC 7
-- [ ] **Fase 4** — Command palette, restauración de sesiones, notificaciones
+- [ ] **Fase 4** — Command palette (restauración de sesiones y notificaciones: hechas)
 - [ ] **Fase 5** — Temas, splits, plugins del panel, SSH, auto-update
 
 ### Ideas de diseño (referencia: terminal de agentes AI — `ARQUITECTURA_ANALISIS.md`)

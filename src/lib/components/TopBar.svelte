@@ -18,11 +18,11 @@
   } from '../stores.js';
   import { AI_LOGOS } from '../ai-logos.js';
   import { ICONS } from '../icons.ts';
-  import { openModuleMenu } from '../menu.ts';
+  import { openMenu } from '../menu.ts';
+  import { hints, withHint } from '../shortcuts.ts';
   import BrandLogo from './BrandLogo.svelte';
-  import WindowControls, { IS_MAC } from './WindowControls.svelte';
-
-  const MOD = IS_MAC ? '⌘' : 'Ctrl';
+  import WindowControls from './WindowControls.svelte';
+  import { tr } from '../i18n.ts';
 
   function tabCli(section) {
     const sess = section.sessions.find((s) => s.id === section.activeSessionId);
@@ -43,7 +43,7 @@
     <div class="lead" data-tauri-drag-region>
       <WindowControls side="left" />
       <BrandLogo />
-      <button class="icon-btn" title={`Show sidebar (${MOD}+Shift+S)`} onclick={toggleSidebar}>
+      <button class="icon-btn" title={withHint($tr('Show sidebar'), $hints.toggleSidebar)} onclick={toggleSidebar}>
         <span class="ico">{@html ICONS.sidebar}</span>
       </button>
     </div>
@@ -64,7 +64,7 @@
         title={mod ? `${mod.name} · ${section.project}` : section.project}
         onclick={() => setActiveSection(section.id)}
         onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && setActiveSection(section.id)}
-        oncontextmenu={(e) => openModuleMenu(e, { kind: 'section', sectionId: section.id })}
+        oncontextmenu={(e) => openMenu(e, { kind: 'section', sectionId: section.id })}
         onauxclick={(e) => e.button === 1 && closeSection(section.id)}
       >
         {#if mod}<span class="t-mod" style:background={mod.color}></span>{/if}
@@ -76,7 +76,7 @@
         <span class="t-name">{section.project}</span>
         <button
           class="t-x"
-          aria-label="Close space"
+          aria-label={$tr('Close space')}
           onclick={(e) => {
             e.stopPropagation();
             closeSection(section.id);
@@ -90,23 +90,23 @@
     {#if $showLauncher}
       <div class="tab active" role="tab" aria-selected="true">
         <span class="ico t-ico">{@html ICONS.terminal}</span>
-        <span class="t-name">New space</span>
+        <span class="t-name">{$tr('New space')}</span>
       </div>
     {/if}
 
-    <button class="icon-btn add" title={`New terminal (${IS_MAC ? '⌘T' : 'Ctrl+Shift+T'})`} onclick={() => newTerminal()}>
+    <button class="icon-btn add" title={withHint($tr('New terminal'), $hints.newTerminal)} onclick={() => newTerminal()}>
       <span class="ico">{@html ICONS.plus}</span>
     </button>
   </div>
 
   <div class="right">
-    <button class="icon-btn" title={`Split right (${MOD}+Shift+D)`} onclick={() => newSplit('right')}>
+    <button class="icon-btn" title={withHint($tr('Split right'), $hints.splitRight)} onclick={() => newSplit('right')}>
       <span class="ico">{@html ICONS.splitRight}</span>
     </button>
-    <button class="icon-btn" title={`Split down (${MOD}+Shift+E)`} onclick={() => newSplit('bottom')}>
+    <button class="icon-btn" title={withHint($tr('Split down'), $hints.splitDown)} onclick={() => newSplit('bottom')}>
       <span class="ico">{@html ICONS.splitDown}</span>
     </button>
-    <button class="icon-btn" class:on={$toolsOpen} title={`Files (${MOD}+B)`} onclick={toggleTools}>
+    <button class="icon-btn" class:on={$toolsOpen} title={withHint($tr('Files'), $hints.toggleFiles)} onclick={toggleTools}>
       <span class="ico">{@html ICONS.files}</span>
     </button>
   </div>

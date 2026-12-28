@@ -6,6 +6,8 @@
   import { ICONS } from '../icons.ts';
   import { displayPath, parentDir, pathTrail } from '../domain/path.ts';
   import Resizer from './Resizer.svelte';
+  import { tr } from '../i18n.ts';
+  import { hints, withHint } from '../shortcuts.ts';
 
   let entries = $state([]);
   let path = $state('');
@@ -122,13 +124,13 @@
 />
 
 <aside class="panel" class:open={$toolsOpen} style:width={`${$toolsWidth}px`}>
-  <Resizer width={toolsWidth} side="left" min={220} max={700} initial={300} label="Ancho del explorador" />
+  <Resizer width={toolsWidth} side="left" min={220} max={700} initial={300} label={$tr('Explorer width')} />
   <div class="inner">
     <header>
       <div class="title-row">
         <span class="ico">{@html ICONS.folder}</span>
-        <span class="title">Explorador</span>
-        <button class="close" aria-label="Cerrar explorador" title="Cerrar (Ctrl+B)" onclick={toggleTools}>
+        <span class="title">{$tr('Explorer')}</span>
+        <button class="close" aria-label={$tr('Close explorer')} title={withHint($tr('Close'), $hints.toggleFiles)} onclick={toggleTools}>
           <span class="ico">{@html ICONS.x}</span>
         </button>
       </div>
@@ -137,7 +139,7 @@
         <span class="search-ico">⌕</span>
         <input
           type="text"
-          placeholder="Buscar archivos…"
+          placeholder={$tr('Search files…')}
           bind:value={query}
           oninput={runSearch}
         />
@@ -151,11 +153,11 @@
       <!-- modo búsqueda -->
       <div class="body">
         <div class="crumb-row">
-          <span class="dim">Resultados en</span>
+          <span class="dim">{$tr('Results in')}</span>
           <span class="crumb-static" title={path}>{path}</span>
         </div>
         {#if results.length === 0 && !searching}
-          <div class="empty">Sin resultados para “{query}”</div>
+          <div class="empty">{$tr('No results for “{query}”', { query })}</div>
         {/if}
         <ul class="list">
           {#each results as r (r.path)}
@@ -171,11 +173,11 @@
     {:else}
       <!-- modo explorador -->
       <div class="crumb-row">
-        <button class="up" title="Subir un nivel" onclick={goUp}>↑</button>
-        <nav class="crumbs" aria-label="Ruta" title={path}>
+        <button class="up" title={$tr('Go up one level')} onclick={goUp}>↑</button>
+        <nav class="crumbs" aria-label={$tr('Path')} title={path}>
           {#if hidden.length}
             <div class="more">
-              <button class="crumb" title="Carpetas superiores" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>…</button>
+              <button class="crumb" title={$tr('Parent folders')} aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>…</button>
               {#if menuOpen}
                 <div class="menu">
                   {#each hidden as c, i (c.path)}
@@ -202,11 +204,11 @@
 
       <div class="body">
         {#if loading}
-          <div class="empty">Cargando…</div>
+          <div class="empty">{$tr('Loading…')}</div>
         {:else if error}
           <div class="error">{error}</div>
         {:else if entries.length === 0}
-          <div class="empty">Carpeta vacía</div>
+          <div class="empty">{$tr('Empty folder')}</div>
         {:else}
           <ul class="list">
             {#each entries as entry (entry.path)}
@@ -230,9 +232,9 @@
 
     <footer>
       {#if $cwd}
-        <span title={$cwd}>Terminal en {displayPath($cwd, $cwdHome)}</span>
+        <span title={$cwd}>{$tr('Terminal in {path}', { path: displayPath($cwd, $cwdHome) })}</span>
       {:else}
-        <span class="dim">sin sesión activa</span>
+        <span class="dim">{$tr('no active session')}</span>
       {/if}
     </footer>
   </div>

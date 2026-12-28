@@ -1,6 +1,7 @@
 mod ai;
 mod files;
 mod integration;
+mod menu;
 mod notify;
 mod open;
 mod paste;
@@ -229,6 +230,16 @@ fn close_session(state: tauri::State<'_, AppState>, id: String) -> Result<(), St
     Ok(())
 }
 
+/// Al (re)cargar la interfaz: los shells de una carga anterior ya no tienen ventana.
+#[tauri::command]
+fn close_all_sessions(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let mut map = state.sessions.lock().map_err(|e| e.to_string())?;
+    for (_, mut session) in map.drain() {
+        session.kill();
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn list_dir(path: Option<String>) -> Result<Vec<DirEntryInfo>, String> {
     let target = match path {
@@ -339,6 +350,8 @@ pub fn run() {
             write_session,
             resize_session,
             close_session,
+            close_all_sessions,
+            ai::claude_session_exists,
             list_dir,
             search_files,
             open::open_file,
@@ -347,6 +360,7 @@ pub fn run() {
             files::file_version,
             files::write_file,
             notify::notify,
+            menu::set_menu_language,
             usage::token_usage,
             paste::save_pasted_image,
             paste::clipboard_files
